@@ -1,6 +1,8 @@
 node_modules
 dist
 src-tauri/target
+# Extra Cargo target dirs (profiling builds with symbols, load tests)
+src-tauri/target-*
 src-tauri/gen
 *.log
 .playwright-mcp
