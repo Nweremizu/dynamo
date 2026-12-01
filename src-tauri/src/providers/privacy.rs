@@ -3,6 +3,7 @@
 //! CapabilityAccessManager consent store: an app is in use while its
 //! `LastUsedTimeStart` is set and its `LastUsedTimeStop` is still 0.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,10 +36,18 @@ struct State {
     camera: Vec<App>,
 }
 
-fn in_use(key: &Key) -> bool {
-    key.get_u64("LastUsedTimeStart").is_ok_and(|t| t > 0)
-        && key.get_u64("LastUsedTimeStop").is_ok_and(|t| t == 0)
+/// When the app started using the capability, if it hasn't stopped.
+fn in_use(key: &Key) -> Option<u64> {
+    let start = key.get_u64("LastUsedTimeStart").ok().filter(|&t| t > 0)?;
+    key.get_u64("LastUsedTimeStop")
+        .is_ok_and(|t| t == 0)
+        .then_some(start)
 }
+
+/// Desktop apps that quit with the capability "in use", by exe key and start
+/// time. Their entry stays that way until the app next uses it (a new start
+/// time), so they don't cost a process snapshot every poll.
+type Dead = HashSet<(String, u64)>;
 
 /// Store apps are keyed by package family (`Microsoft.WindowsCamera_8wekyb3d8bbwe`).
 fn package_name(family: &str) -> String {
@@ -61,7 +70,7 @@ fn running(key_name: &str) -> bool {
     !process::processes_named(&process::exe_stem(Path::new(&path))).is_empty()
 }
 
-fn apps_using(capability: &str) -> Vec<App> {
+fn apps_using(capability: &str, dead: &mut Dead) -> Vec<App> {
     let Ok(root) = CURRENT_USER.open(format!(r"{STORE}\{capability}")) else {
         return vec![];
     };
@@ -75,11 +84,20 @@ fn apps_using(capability: &str) -> Vec<App> {
                 // An app that quit or crashed with the mic open never gets its stop
                 // time written, so it would read "in use" forever: also require it running.
                 // ponytail: matched by exe name; a same-named exe elsewhere would count too.
-                if desktop.open(&exe).is_ok_and(|k| in_use(&k)) && running(&exe) {
-                    apps.push(desktop_app(&exe));
+                let Some(start) = desktop.open(&exe).ok().and_then(|k| in_use(&k)) else {
+                    continue;
+                };
+                let id = (exe, start);
+                if dead.contains(&id) {
+                    continue;
+                }
+                if running(&id.0) {
+                    apps.push(desktop_app(&id.0));
+                } else {
+                    dead.insert(id);
                 }
             }
-        } else if root.open(&name).is_ok_and(|k| in_use(&k)) {
+        } else if root.open(&name).is_ok_and(|k| in_use(&k).is_some()) {
             apps.push(App {
                 name: package_name(&name),
                 icon: None,
@@ -102,6 +120,7 @@ impl Provider for PrivacyProvider {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }
+            let mut dead = Dead::new();
             loop {
                 let enabled = hub
                     .app()
@@ -111,8 +130,8 @@ impl Provider for PrivacyProvider {
                     .unwrap_or(true);
                 let state = if enabled {
                     State {
-                        mic: apps_using("microphone"),
-                        camera: apps_using("webcam"),
+                        mic: apps_using("microphone", &mut dead),
+                        camera: apps_using("webcam", &mut dead),
                     }
                 } else {
                     State::default()

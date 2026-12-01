@@ -122,7 +122,7 @@ pub fn scan_loop(ctx: Ctx) {
         let horizon = midnight_ms(totals.first_day);
 
         let mut paths = Vec::new();
-        collect_jsonl(&claude_dir().join("projects"), 0, &mut paths);
+        collect_jsonl(&claude_dir().join("projects"), 0, horizon, &mut paths);
         for path in paths {
             let Ok(meta) = std::fs::metadata(&path) else {
                 continue;
@@ -194,16 +194,28 @@ fn last_text(path: &Path, role: &str) -> Option<String> {
     })
 }
 
-fn collect_jsonl(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
+/// Transcripts modified since `horizon` (ms). The listing's own timestamps
+/// rule out old files without opening them: most of a long-used
+/// `projects` folder is older than the usage window, and opening every file
+/// each scan was most of the scanner's cost.
+fn collect_jsonl(dir: &Path, depth: u8, horizon: u64, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         match entry.file_type() {
-            Ok(t) if t.is_dir() && depth < 3 => collect_jsonl(&path, depth + 1, out),
+            Ok(t) if t.is_dir() && depth < 3 => collect_jsonl(&path, depth + 1, horizon, out),
             Ok(t) if t.is_file() && path.extension().is_some_and(|e| e == "jsonl") => {
-                out.push(path)
+                let listed = entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64);
+                if listed.is_none_or(|ms| ms >= horizon) {
+                    out.push(path)
+                }
             }
             _ => {}
         }
@@ -445,5 +457,35 @@ fn end_status(end: TurnEnd) -> Status {
         Status::Idle
     } else {
         Status::Done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::collect_jsonl;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn skips_transcripts_older_than_the_window_from_the_listing() {
+        let dir = std::env::temp_dir().join(format!("dynamo-jsonl-{}", std::process::id()));
+        let project = dir.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let old = project.join("old.jsonl");
+        let new = project.join("new.jsonl");
+        std::fs::write(&old, "{}\n").unwrap();
+        std::fs::write(&new, "{}\n").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(1_000))
+            .unwrap();
+        let day_ago = SystemTime::now() - Duration::from_secs(86_400);
+        let horizon = day_ago.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
+
+        let mut found = Vec::new();
+        collect_jsonl(&dir, 0, horizon, &mut found);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(found, vec![new]);
     }
 }
