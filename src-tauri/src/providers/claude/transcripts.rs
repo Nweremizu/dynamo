@@ -23,6 +23,8 @@ use super::integration::claude_dir;
 use super::{Ctx, DayUsage, Source, Status, TokenStats, Usage, now_ms, project_name};
 
 const SCAN_EVERY: Duration = Duration::from_secs(3);
+/// Every 10th scan (30 s) walks the whole `projects` tree, subagents included.
+const DEEP_EVERY: u32 = 10;
 /// A transcript with no new message for this long can't be "working" anymore.
 const WORKING_WINDOW_MS: u64 = 60_000;
 /// Only surface transcript-derived sessions active this recently.
@@ -111,6 +113,9 @@ impl Totals {
 pub fn scan_loop(ctx: Ctx) {
     let mut files: HashMap<PathBuf, FileState> = HashMap::new();
     let mut totals = Totals::new(Local::now().date_naive());
+    // Subagent transcripts (`<session>/subagents/*.jsonl`) from the last full walk.
+    let mut deep: Vec<(PathBuf, u8)> = Vec::new();
+    let mut scans = 0u32;
 
     loop {
         let today = Local::now().date_naive();
@@ -118,12 +123,26 @@ pub fn scan_loop(ctx: Ctx) {
             // New day: the window moves, so recount it from scratch.
             files.clear();
             totals = Totals::new(today);
+            scans = 0;
         }
         let horizon = midnight_ms(totals.first_day);
 
+        // Sessions live at `projects/<project>/<session>.jsonl`: listing those two
+        // levels finds a new session on the next scan. The ~400 folders below only
+        // hold subagent transcripts (usage, never a session's status), so they're
+        // walked every `DEEP_EVERY` scans: each listing gets several times dearer
+        // while a build hammers the disk.
+        let full = scans.is_multiple_of(DEEP_EVERY);
+        scans = scans.wrapping_add(1);
         let mut paths = Vec::new();
-        collect_jsonl(&claude_dir().join("projects"), 0, horizon, &mut paths);
-        for path in paths {
+        let max_depth = if full { 3 } else { 1 };
+        collect_jsonl(&claude_dir().join("projects"), 0, max_depth, horizon, &mut paths);
+        if full {
+            deep = paths.iter().filter(|(_, d)| *d >= 2).cloned().collect();
+        } else {
+            paths.extend(deep.iter().cloned());
+        }
+        for (path, _) in paths {
             let Ok(meta) = std::fs::metadata(&path) else {
                 continue;
             };
@@ -194,18 +213,21 @@ fn last_text(path: &Path, role: &str) -> Option<String> {
     })
 }
 
-/// Transcripts modified since `horizon` (ms). The listing's own timestamps
-/// rule out old files without opening them: most of a long-used
-/// `projects` folder is older than the usage window, and opening every file
-/// each scan was most of the scanner's cost.
-fn collect_jsonl(dir: &Path, depth: u8, horizon: u64, out: &mut Vec<PathBuf>) {
+/// Transcripts modified since `horizon` (ms), with the depth they were found
+/// at, down to `max_depth` folders below `dir`. The listing's own timestamps
+/// rule out old files without opening them: most of a long-used `projects`
+/// folder is older than the usage window, and opening every file each scan
+/// was most of the scanner's cost.
+fn collect_jsonl(dir: &Path, depth: u8, max_depth: u8, horizon: u64, out: &mut Vec<(PathBuf, u8)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         match entry.file_type() {
-            Ok(t) if t.is_dir() && depth < 3 => collect_jsonl(&path, depth + 1, horizon, out),
+            Ok(t) if t.is_dir() && depth < max_depth => {
+                collect_jsonl(&path, depth + 1, max_depth, horizon, out)
+            }
             Ok(t) if t.is_file() && path.extension().is_some_and(|e| e == "jsonl") => {
                 let listed = entry
                     .metadata()
@@ -214,7 +236,7 @@ fn collect_jsonl(dir: &Path, depth: u8, horizon: u64, out: &mut Vec<PathBuf>) {
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                     .map(|d| d.as_millis() as u64);
                 if listed.is_none_or(|ms| ms >= horizon) {
-                    out.push(path)
+                    out.push((path, depth))
                 }
             }
             _ => {}
@@ -483,9 +505,18 @@ mod tests {
         let day_ago = SystemTime::now() - Duration::from_secs(86_400);
         let horizon = day_ago.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
 
-        let mut found = Vec::new();
-        collect_jsonl(&dir, 0, horizon, &mut found);
+        let subagents = project.join("session").join("subagents");
+        std::fs::create_dir_all(&subagents).unwrap();
+        let agent = subagents.join("agent.jsonl");
+        std::fs::write(&agent, "{}\n").unwrap();
+
+        let mut quick = Vec::new();
+        collect_jsonl(&dir, 0, 1, horizon, &mut quick);
+        let mut full = Vec::new();
+        collect_jsonl(&dir, 0, 3, horizon, &mut full);
+        full.sort();
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(found, vec![new]);
+        assert_eq!(quick, vec![(new.clone(), 1)], "sessions only, old one skipped");
+        assert_eq!(full, vec![(new, 1), (agent, 3)], "subagents on the full walk");
     }
 }

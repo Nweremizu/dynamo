@@ -26,6 +26,9 @@ use crate::providers::claude::{DayUsage, Status, TokenStats, Usage, preview, pro
 use crate::providers::now_ms;
 
 const SCAN_EVERY: Duration = Duration::from_secs(2);
+/// Every 15th scan (30 s) walks all of `sessions/`; the others only list the
+/// date folders around today, where new rollouts are written.
+const DEEP_EVERY: u32 = 15;
 /// Only list sessions active this recently.
 const RECENT_MS: u64 = 30 * 60_000;
 /// Without new lines, a "working" session is considered abandoned after this.
@@ -106,6 +109,9 @@ pub fn scan_loop(hub: Arc<Hub>) {
     let mut files: HashMap<PathBuf, FileState> = HashMap::new();
     let mut totals = Totals::new(Local::now().date_naive());
     let mut limits: Option<Limits> = None;
+    // Rollouts found by the last full walk of `sessions/`.
+    let mut known: Vec<PathBuf> = Vec::new();
+    let mut scans = 0u32;
 
     loop {
         let today = Local::now().date_naive();
@@ -113,12 +119,32 @@ pub fn scan_loop(hub: Arc<Hub>) {
             // New day: the window moves, so recount it from scratch.
             files.clear();
             totals = Totals::new(today);
+            scans = 0;
         }
         let horizon = midnight_ms(totals.first_day);
         let home = codex_home();
+        let sessions_dir = home.join("sessions");
 
+        // A resumed session appends to its old date folder, which the full walk
+        // finds; listing every date folder each scan got several times dearer
+        // while a build hammers the disk.
         let mut paths = Vec::new();
-        collect_rollouts(&home.join("sessions"), 0, &mut paths);
+        if scans.is_multiple_of(DEEP_EVERY) {
+            collect_rollouts(&sessions_dir, 0, &mut paths);
+            known = paths.clone();
+        } else {
+            paths = known.clone();
+            // Yesterday and tomorrow too: the folders may be dated in UTC.
+            for day in [today.pred_opt(), Some(today), today.succ_opt()].into_iter().flatten() {
+                let folder = ["%Y", "%m", "%d"]
+                    .iter()
+                    .fold(sessions_dir.clone(), |p, f| p.join(day.format(f).to_string()));
+                collect_rollouts(&folder, 3, &mut paths);
+            }
+            paths.sort();
+            paths.dedup();
+        }
+        scans = scans.wrapping_add(1);
         for path in paths {
             let Ok(meta) = std::fs::metadata(&path) else {
                 continue;
