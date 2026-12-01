@@ -9,7 +9,7 @@
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -193,16 +193,18 @@ pub fn spawn_hit_test(app: AppHandle) {
         let mut fullscreen = false;
         let mut hide_in_fullscreen = true;
         let mut was_interactive = true;
-        let mut tick = 0u32;
+        let mut fullscreen_checked: Option<Instant> = None;
+        let mut interval = FAST_TICK;
         let mut last_fg = 0isize;
         let mut button_down = false;
         let mut pressed_inside = false;
         let mut file_drag = false;
         loop {
-            std::thread::sleep(Duration::from_millis(25));
+            std::thread::sleep(interval);
             // Fullscreen check is cheaper to run a few times per second.
             let mut fullscreen_left = false;
-            if tick.is_multiple_of(12) {
+            if fullscreen_checked.is_none_or(|at| at.elapsed() >= FULLSCREEN_EVERY) {
+                fullscreen_checked = Some(Instant::now());
                 hide_in_fullscreen = app
                     .state::<crate::settings::Settings>()
                     .get("island.hideInFullscreen")
@@ -215,7 +217,6 @@ pub fn spawn_hit_test(app: AppHandle) {
                     let _ = app.emit(FULLSCREEN_EVENT, fs);
                 }
             }
-            tick = tick.wrapping_add(1);
             let fg = foreground_window();
             let fg_changed = fg != last_fg;
             if fg_changed {
@@ -266,9 +267,25 @@ pub fn spawn_hit_test(app: AppHandle) {
                 HOVERING.store(inside, Ordering::Relaxed);
                 let _ = app.emit(HOVER_EVENT, inside);
             }
+            // Full rate only while the cursor could reach the island before the next tick.
+            let near = island_interactive && cursor_inside(&hit_state, cursor, NEAR_MARGIN);
+            interval = if near || down || dragging || hovering || file_drag {
+                FAST_TICK
+            } else {
+                SLOW_TICK
+            };
         }
     });
 }
+
+/// Hit-test rate while the cursor is near the island (the frontend sends its
+/// rects at the same rate), and while it's far away: a 4x cut in wake-ups for
+/// most of the day. `NEAR_MARGIN` (CSS px) is about what a fast flick covers in
+/// one slow tick, so hover still lands on the first fast tick.
+const FAST_TICK: Duration = Duration::from_millis(25);
+const SLOW_TICK: Duration = Duration::from_millis(100);
+const NEAR_MARGIN: f64 = 240.0;
+const FULLSCREEN_EVERY: Duration = Duration::from_millis(300);
 
 /// Extra room (CSS px) around the island that accepts files dragged in.
 const DROP_MARGIN: f64 = 48.0;

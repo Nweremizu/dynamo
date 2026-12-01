@@ -11,11 +11,13 @@ export function MonitorBubble({ state }: { state: MonitorState }) {
 		<span className="relative grid size-8.5 place-items-center">
 			<svg className="absolute inset-0 -rotate-90" viewBox="0 0 36 36" aria-hidden>
 				<circle cx="18" cy="18" r={R} className="fill-none stroke-3 stroke-white/12" />
+				{/* No transition: the reading changes every second, and easing the dash repainted the
+				    ring every vsync for 600 ms of each second (~8% of a core). */}
 				<circle
 					cx="18"
 					cy="18"
 					r={R}
-					className="fill-none stroke-3 [stroke-linecap:round] transition-[stroke-dasharray] duration-600 ease-[ease]"
+					className="fill-none stroke-3 [stroke-linecap:round]"
 					stroke={levelColor(cpu)}
 					strokeDasharray={`${(Math.min(cpu, 100) / 100) * C} ${C}`}
 				/>
