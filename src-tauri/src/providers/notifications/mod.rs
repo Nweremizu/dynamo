@@ -4,14 +4,19 @@
 //!
 //! Windows only lets apps with *package identity* read notifications, so the
 //! island registers a sparse package for itself (`package.rs`) on request.
-//! Polls instead of relying on `NotificationChanged`, which is unreliable for
-//! unpackaged senders.
+//!
+//! `NotificationChanged` can't be subscribed to from a desktop app, so this
+//! polls, but cheaply: a read makes the notification service load every toast
+//! in the Notification Center (~2.5 s of service work for 26 toasts, and a
+//! write to its database), so it only reads when the database changed since
+//! the last read (see [`store_stamp`]).
 
 mod package;
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use serde::Serialize;
@@ -31,6 +36,8 @@ use crate::hub::Hub;
 pub const ID: &str = "notifications";
 const ENABLED_KEY: &str = "module.notifications.enabled";
 const POLL: Duration = Duration::from_secs(1);
+/// Read even when the database looks unchanged, in case a change slips by.
+const BACKSTOP: Duration = Duration::from_secs(60);
 /// After sleep/resume many can arrive at once; only surface the newest few.
 const MAX_BURST: usize = 3;
 const MAX_HISTORY: usize = 20;
@@ -194,33 +201,36 @@ fn run(ctx: Arc<Ctx>) {
     // Don't replay what is already sitting in the Notification Center.
     let mut known: HashSet<u32> = toasts(&listener)
         .unwrap_or_default()
-        .iter()
-        .filter_map(|n| n.Id().ok())
+        .into_iter()
+        .map(|(id, _)| id)
         .collect();
     let mut logos: HashMap<String, Option<String>> = HashMap::new();
 
+    let store = store_files();
+    let mut seen = store_stamp(&store);
+    let mut read_at = Instant::now();
+
     loop {
         std::thread::sleep(POLL);
-        if !enabled(&ctx) {
+        if !enabled(&ctx) || !should_read(store_stamp(&store), seen, read_at.elapsed()) {
             continue;
         }
         let Ok(current) = toasts(&listener) else {
             continue;
         };
-        let present: HashSet<u32> = current.iter().filter_map(|n| n.Id().ok()).collect();
+        // Reading writes the database too: only writes after this are news.
+        seen = store_stamp(&store);
+        read_at = Instant::now();
+        let present: HashSet<u32> = current.iter().map(|(id, _)| *id).collect();
 
-        let mut arrived: Vec<&UserNotification> = current
+        let mut arrived: Vec<&(u32, UserNotification)> = current
             .iter()
-            .filter(|n| n.Id().is_ok_and(|id| !known.contains(&id)))
+            .filter(|(id, _)| !known.contains(id))
             .collect();
-        arrived.sort_by_key(|n| n.CreationTime().map(|t| t.UniversalTime).unwrap_or(0));
+        arrived.sort_by_key(|(_, n)| n.CreationTime().map(|t| t.UniversalTime).unwrap_or(0));
         let skip = arrived.len().saturating_sub(MAX_BURST);
-        for n in &arrived {
-            if let Ok(id) = n.Id() {
-                known.insert(id);
-            }
-        }
-        for n in arrived.into_iter().skip(skip) {
+        known.extend(arrived.iter().map(|(id, _)| *id));
+        for (_, n) in arrived.into_iter().skip(skip) {
             if let Some(item) = read_item(n, &mut logos) {
                 show(&ctx, item);
             }
@@ -273,11 +283,50 @@ fn request_access() -> Access {
     }
 }
 
-fn toasts(listener: &UserNotificationListener) -> windows::core::Result<Vec<UserNotification>> {
+/// The notification service's database, written when a toast arrives or is
+/// dismissed (and by our own reads). It isn't a documented API, so it only
+/// decides when to read: if the files go missing, every poll reads.
+fn store_files() -> Vec<PathBuf> {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return Vec::new();
+    };
+    let dir = PathBuf::from(local).join(r"Microsoft\Windows\Notifications");
+    ["wpndatabase.db", "wpndatabase.db-wal"]
+        .iter()
+        .map(|f| dir.join(f))
+        .collect()
+}
+
+/// Read when the database changed since the last read, when it can't be
+/// watched, or when the backstop is due.
+fn should_read(stamp: Option<SystemTime>, seen: Option<SystemTime>, since_read: Duration) -> bool {
+    stamp.is_none() || stamp != seen || since_read >= BACKSTOP
+}
+
+/// When the notification database last changed.
+fn store_stamp(files: &[PathBuf]) -> Option<SystemTime> {
+    files
+        .iter()
+        .filter_map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok())
+        .max()
+}
+
+/// The toasts in the Notification Center, with their ids (each read once:
+/// every call on a toast is a cross-apartment hop into `wpnapps`).
+fn toasts(
+    listener: &UserNotificationListener,
+) -> windows::core::Result<Vec<(u32, UserNotification)>> {
     let list = listener
         .GetNotificationsAsync(NotificationKinds::Toast)?
         .join()?;
-    (0..list.Size()?).map(|i| list.GetAt(i)).collect()
+    let mut items = vec![None; list.Size()? as usize];
+    let got = list.GetMany(0, &mut items)? as usize;
+    items.truncate(got);
+    Ok(items
+        .into_iter()
+        .flatten()
+        .filter_map(|n| Some((n.Id().ok()?, n)))
+        .collect())
 }
 
 fn read_item(n: &UserNotification, logos: &mut HashMap<String, Option<String>>) -> Option<Item> {
@@ -427,8 +476,20 @@ fn read_image(reference: &RandomAccessStreamReference) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::dismissed_ids;
+    use super::{BACKSTOP, dismissed_ids, should_read};
     use serde_json::json;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn reads_only_when_the_store_changed() {
+        let seen = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(100));
+        let later = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(101));
+        let soon = Duration::from_secs(5);
+        assert!(!should_read(seen, seen, soon), "unchanged: skip");
+        assert!(should_read(later, seen, soon), "a toast arrived or left");
+        assert!(should_read(seen, seen, BACKSTOP), "backstop due");
+        assert!(should_read(None, None, soon), "no store: every poll");
+    }
 
     #[test]
     fn dismisses_one_or_a_stack() {
