@@ -147,7 +147,42 @@ fn create(app: &AppHandle, label: &str) -> tauri::Result<()> {
         .additional_browser_args(crate::memory::BROWSER_ARGS)
         .build()?;
     crate::memory::trim_when_minimized(&win);
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        own_taskbar_button(hwnd);
+    }
     Ok(())
+}
+
+/// With the package identity (`providers/notifications/package.rs`) the
+/// taskbar draws the package's logo for the app's windows, and Windows often
+/// can't resolve it for an unsigned sparse package: the button is a blank grey
+/// tile. A window ID of its own makes the taskbar use the window's icon.
+#[cfg(windows)]
+fn own_taskbar_button(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::System::Com::StructuredStorage::{
+        PROPVARIANT, PROPVAR_CHANGE_FLAGS, PropVariantChangeType,
+    };
+    use windows::Win32::System::Variant::VT_LPWSTR;
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+
+    let result: windows::core::Result<()> = (|| unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd)?;
+        // The property only takes a VT_LPWSTR string.
+        let mut id = PROPVARIANT::default();
+        PropVariantChangeType(
+            &mut id,
+            &PROPVARIANT::from("Dynamo.Window"),
+            PROPVAR_CHANGE_FLAGS(0),
+            VT_LPWSTR,
+        )?;
+        store.SetValue(&PKEY_AppUserModel_ID, &id)?;
+        store.Commit()
+    })();
+    if let Err(e) = result {
+        log::warn!("settings: could not set the taskbar id: {e}");
+    }
 }
 
 const REPO_URL: &str = "https://github.com/Nweremizu/dynamo";
