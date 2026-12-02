@@ -10,6 +10,8 @@ export interface ModuleView {
 	active: boolean;
 	/** Higher wins the main compact slot; the runner-up becomes the side bubble. */
 	priority: number;
+	/** Only fills an otherwise idle island: never the side bubble next to real activity. */
+	filler?: boolean;
 	/** Small glyph used for the side bubble and the tab bar. */
 	icon: ReactNode;
 	/** Compact pill content. Required when `active`. */

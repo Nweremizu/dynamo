@@ -4,6 +4,7 @@ import { aiAgentsModule } from "./ai-agents";
 import { askModule } from "./ask";
 import { clipboardModule } from "./clipboard";
 import { clockModule } from "./clock";
+import { factsModule } from "./facts";
 import { findModule } from "./find";
 import { fitswiseModule } from "./fitswise";
 import { githubModule } from "./github";
@@ -41,4 +42,5 @@ export const modules: IslandModule[] = [
 	notesModule,
 	monitorModule,
 	clockModule,
+	factsModule,
 ];

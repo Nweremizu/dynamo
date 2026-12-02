@@ -1173,6 +1173,24 @@
     },
   },
 
+  facts: {
+    title: "Curiosidades",
+    label: "Você sabia?",
+    another: "Outra curiosidade",
+    empty: "Nenhuma curiosidade ainda. A maioria dos temas vem da internet (em inglês), então confira sua conexão.",
+    onThisDay: "Neste dia",
+    verse: "Versículo",
+    bible: "Da Bíblia",
+    topic: {
+      general: "Curiosidades",
+      history: "Neste dia na história",
+      animals: "Gatos e cachorros",
+      bibleVerses: "Versículos da Bíblia",
+      bibleVersesDesc: "Da World English Bible (em inglês)",
+      bibleFacts: "Fatos e ensinamentos da Bíblia",
+    },
+  },
+
   notes: {
     title: "Notas",
     scratch: "Anote algo…",

@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
+import { GLASS_TINT } from "./appearance";
 import { command, isTauri } from "./bridge";
 import type { GlassLevel } from "./settings";
 import { whileMoving } from "./whileMoving";
-
-/** The island's fill while the glass is on: dark enough to read, clear enough to see the blur. */
-const GLASS_TINT = "rgb(0 0 0 / 0.55)";
 
 type Kind = "rect" | "earLeft" | "earRight";
 
@@ -83,9 +81,16 @@ export function useGlass(level: GlassLevel) {
 	}, [enabled, level]);
 
 	useEffect(() => {
+		if (!enabled) return;
 		const root = document.documentElement.style;
-		if (enabled) root.setProperty("--island", GLASS_TINT);
-		if (!isTauri) return () => root.removeProperty("--island");
+		root.setProperty("--island", GLASS_TINT[level]);
+		return () => {
+			root.removeProperty("--island");
+		};
+	}, [enabled, level]);
+
+	useEffect(() => {
+		if (!isTauri) return;
 
 		let last = "";
 		const stop = enabled
@@ -105,7 +110,6 @@ export function useGlass(level: GlassLevel) {
 			: undefined;
 		return () => {
 			stop?.();
-			root.removeProperty("--island");
 			if (enabled) command("set_glass_shapes", { shapes: [] });
 		};
 	}, [enabled]);

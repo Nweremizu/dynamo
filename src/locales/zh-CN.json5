@@ -1249,6 +1249,24 @@
     },
   },
 
+  facts: {
+    title: "冷知识",
+    label: "你知道吗？",
+    another: "换一条",
+    empty: "还没有冷知识。大多数主题来自网络（英文），请检查网络连接。",
+    onThisDay: "历史上的今天",
+    verse: "经文",
+    bible: "圣经",
+    topic: {
+      general: "冷知识",
+      history: "历史上的今天",
+      animals: "猫和狗",
+      bibleVerses: "圣经经文",
+      bibleVersesDesc: "来自 World English Bible（英文）",
+      bibleFacts: "圣经知识与教导",
+    },
+  },
+
   notes: {
     title: "便笺",
     scratch: "随手记点什么…",

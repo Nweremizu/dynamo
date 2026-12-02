@@ -84,6 +84,18 @@ export function useAppearance(): Appearance {
 	};
 }
 
+/**
+ * The island's fill at each glass level. The tint is what tells the levels
+ * apart: Windows' backdrop is already blurred, so the extra blur the backend
+ * adds on top (`glass.rs`) shows much less than how much of it comes through.
+ */
+export const GLASS_TINT: Record<GlassLevel, string> = {
+	off: "#000",
+	subtle: "rgb(0 0 0 / 0.8)",
+	moderate: "rgb(0 0 0 / 0.6)",
+	strong: "rgb(0 0 0 / 0.38)",
+};
+
 /** Anything else stored (an older on/off value) falls back to off. */
 export function glassLevel(value: unknown): GlassLevel {
 	return GLASS_LEVELS.includes(value as GlassLevel) ? (value as GlassLevel) : "off";

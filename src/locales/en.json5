@@ -1287,6 +1287,24 @@
   },
 
   // Notes module: a scratchpad and a to-do list with reminders
+  facts: {
+    title: "Facts",
+    label: "Did you know?",
+    another: "Another fact",
+    empty: "No fact yet. Most topics come from the internet, so check you're online.",
+    onThisDay: "On this day",
+    verse: "Verse",
+    bible: "From the Bible",
+    topic: {
+      general: "Fun facts",
+      history: "On this day in history",
+      animals: "Cats and dogs",
+      bibleVerses: "Bible verses",
+      bibleVersesDesc: "From the World English Bible",
+      bibleFacts: "Bible facts and teachings",
+    },
+  },
+
   notes: {
     title: "Notes",
     scratch: "Jot something down…",

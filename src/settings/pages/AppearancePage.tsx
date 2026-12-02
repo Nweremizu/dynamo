@@ -7,6 +7,7 @@ import {
 	type Appearance,
 	BORDER_PRESETS,
 	borderColors,
+	GLASS_TINT,
 	glassLevel,
 	PALETTE,
 	rimBackground,
@@ -229,10 +230,10 @@ export function AppearancePage({ values }: { values: Record<string, unknown> }) 
 
 /** How see-through each glass level makes the island, and how much it blurs. */
 const GLASS: Record<GlassLevel, CSSProperties> = {
-	off: { background: "#000" },
-	subtle: { background: "rgb(0 0 0 / 0.78)", backdropFilter: "blur(8px)" },
-	moderate: { background: "rgb(0 0 0 / 0.62)", backdropFilter: "blur(14px)" },
-	strong: { background: "rgb(0 0 0 / 0.45)", backdropFilter: "blur(20px)" },
+	off: { background: GLASS_TINT.off },
+	subtle: { background: GLASS_TINT.subtle, backdropFilter: "blur(8px)" },
+	moderate: { background: GLASS_TINT.moderate, backdropFilter: "blur(14px)" },
+	strong: { background: GLASS_TINT.strong, backdropFilter: "blur(20px)" },
 };
 
 /** The island as it's set up right now, over a wallpaper with color for the glass to blur. */

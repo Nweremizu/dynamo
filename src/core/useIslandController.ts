@@ -175,7 +175,8 @@ function useBusiest(entries: ModuleEntry[]) {
 	);
 	// Looked up again so the views are this render's, not the memoized ones.
 	const fresh = (e?: ModuleEntry) => (e ? entries.find((x) => x.module.id === e.module.id) : undefined);
-	return { primary: fresh(active[0]), secondary: fresh(active[1]) };
+	const second = active[1]?.view.filler ? undefined : active[1];
+	return { primary: fresh(active[0]), secondary: fresh(second) };
 }
 
 /** Browser preview: a press on the page but off the island counts as outside. */
