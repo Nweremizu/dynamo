@@ -4,7 +4,7 @@ import en, { type Strings } from "./en";
 export type Lang = "en";
 
 export const REPO = "https://github.com/Nweremizu/dynamo";
-export const DOWNLOAD = `${REPO}/releases/latest`;
+export const DOWNLOAD = "/download/exe";
 export const LINKS = {
   releases: `${REPO}/releases`,
   issues: `${REPO}/issues`,

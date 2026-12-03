@@ -63,6 +63,8 @@ const en = {
     title: "A Dynamic Island for Windows",
     lead: "Dynamo sits at the top of your screen and shows what's playing, what your coding agents are doing, your notifications, timers and downloads. The rest of the time it stays out of the way.",
     download: "Download for Windows",
+    msi: "MSI installer",
+    portable: "Portable ZIP",
     github: "View on GitHub",
     meta: ["GPL-3.0", "No account", "No telemetry"],
   },

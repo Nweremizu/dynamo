@@ -5,7 +5,6 @@ import Island from "./Island.astro";
 import { DOWNLOAD, LINKS, REPO, asset, href, strings, type Lang } from "../i18n";
 import { homeGraph } from "../seo";
 import social from "../../../docs/social-preview.png";
-import pkg from "../../../package.json";
 
 // Captured from the browser preview with a transparent backdrop, so each island
 // hangs from the top of its panel like it does from the top of the screen.
@@ -77,7 +76,8 @@ const curl = `curl -X POST http://127.0.0.1:5199/notify \\
         </a>
       </div>
       <p class="hero-meta">
-        <span>v{pkg.version}</span>
+        <a href="/download/msi">{t.hero.msi}</a>
+        <a href="/download/zip">{t.hero.portable}</a>
         {t.hero.meta.map((m) => <span>{m}</span>)}
       </p>
     </div>
@@ -362,6 +362,11 @@ const curl = `curl -X POST http://127.0.0.1:5199/notify \\
     margin: 18px 0 0;
     color: var(--text-faint);
     font-size: 0.8125rem;
+  }
+
+  .hero-meta a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .hero-meta span + span::before {

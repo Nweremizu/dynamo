@@ -15,7 +15,7 @@ export const GET: APIRoute = ({ site }) => {
 		[...tiles, ...more].join("\n"),
 		"## Links",
 		[
-			`- [Download the latest release](${DOWNLOAD})`,
+			`- [Download the latest Windows installer](${new URL(DOWNLOAD, site)})`,
 			`- [Source code on GitHub](${REPO})`,
 			`- [Release notes](${LINKS.releases})`,
 			`- [Writing plugins](${LINKS.plugins})`,
