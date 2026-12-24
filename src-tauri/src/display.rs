@@ -1,7 +1,8 @@
 //! Which monitor the island lives on.
 //!
 //! The user picks either the primary monitor (the default, following Windows'
-//! own setting) or a fixed one. Optionally the island also leaves a monitor
+//! own setting) or a fixed one, in the settings or by dragging the island over
+//! there (`follow_pointer`). Optionally the island also leaves a monitor
 //! taken by a fullscreen app (where it would otherwise hide), for another one
 //! that's free. A background thread re-evaluates this a few times per
 //! second, which also catches monitors being plugged in or out and changes of
@@ -34,11 +35,45 @@ pub struct MonitorInfo {
     primary: bool,
 }
 
+/// A monitor's place on the desktop (physical px).
+#[derive(Debug, Clone, Copy)]
+struct Area {
+    position: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    scale: f64,
+}
+
+impl From<&Monitor> for Area {
+    fn from(monitor: &Monitor) -> Self {
+        Self {
+            position: *monitor.position(),
+            size: *monitor.size(),
+            scale: monitor.scale_factor(),
+        }
+    }
+}
+
+impl Area {
+    fn contains(&self, point: PhysicalPosition<f64>) -> bool {
+        let (x, y) = (
+            point.x - f64::from(self.position.x),
+            point.y - f64::from(self.position.y),
+        );
+        x >= 0.0 && y >= 0.0 && x < f64::from(self.size.width) && y < f64::from(self.size.height)
+    }
+
+    /// Window rect that stretches the strip across the monitor's top.
+    fn strip(&self) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+        let height = (STRIP_HEIGHT * self.scale).round() as u32;
+        (self.position, PhysicalSize::new(self.size.width, height))
+    }
+}
+
 struct Screen {
     id: String,
     name: Option<String>,
     primary: bool,
-    monitor: Monitor,
+    area: Area,
 }
 
 fn screens(win: &WebviewWindow) -> Vec<Screen> {
@@ -64,7 +99,7 @@ fn screens(win: &WebviewWindow) -> Vec<Screen> {
                 primary: primary.as_ref() == Some(&gdi),
                 id,
                 name,
-                monitor,
+                area: Area::from(&monitor),
             }
         })
         .collect()
@@ -78,8 +113,8 @@ pub fn list_monitors(app: AppHandle) -> Vec<MonitorInfo> {
     screens(&win)
         .into_iter()
         .map(|s| MonitorInfo {
-            width: s.monitor.size().width,
-            height: s.monitor.size().height,
+            width: s.area.size.width,
+            height: s.area.size.height,
             id: s.id,
             name: s.name,
             primary: s.primary,
@@ -87,13 +122,28 @@ pub fn list_monitors(app: AppHandle) -> Vec<MonitorInfo> {
         .collect()
 }
 
-/// The monitor the island should be on right now.
-fn target(app: &AppHandle, win: &WebviewWindow) -> Option<Monitor> {
-    let settings = app.state::<crate::settings::Settings>();
-    let wanted = match settings.get(MONITOR_KEY) {
+/// The `island.monitor` setting.
+fn wanted(app: &AppHandle) -> String {
+    match app.state::<crate::settings::Settings>().get(MONITOR_KEY) {
         Some(Value::String(id)) => id,
         _ => PRIMARY.to_string(),
-    };
+    }
+}
+
+/// Index of the monitor the setting stands for. A fixed monitor that's
+/// unplugged falls back to the primary one.
+fn preferred(screens: &[Screen], wanted: &str) -> Option<usize> {
+    screens
+        .iter()
+        .position(|s| wanted != PRIMARY && s.id == wanted)
+        .or_else(|| screens.iter().position(|s| s.primary))
+        .or_else(|| (!screens.is_empty()).then_some(0))
+}
+
+/// The monitor the island should be on right now.
+fn target(app: &AppHandle, win: &WebviewWindow) -> Option<Area> {
+    let settings = app.state::<crate::settings::Settings>();
+    let wanted = wanted(app);
     let avoid = matches!(settings.get(AVOID_MAXIMIZED_KEY), Some(Value::Bool(true)));
 
     // The default path only needs the primary monitor's geometry, not every
@@ -102,48 +152,33 @@ fn target(app: &AppHandle, win: &WebviewWindow) -> Option<Monitor> {
         && !avoid
         && let Ok(Some(primary)) = win.primary_monitor()
     {
-        return Some(primary);
+        return Some(Area::from(&primary));
     }
 
-    let mut screens = screens(win);
-    // A fixed monitor that's unplugged falls back to the primary one.
-    let preferred = screens
-        .iter()
-        .position(|s| wanted != PRIMARY && s.id == wanted)
-        .or_else(|| screens.iter().position(|s| s.primary))
-        .or_else(|| (!screens.is_empty()).then_some(0))?;
+    let screens = screens(win);
+    let preferred = preferred(&screens, &wanted)?;
 
     if avoid && screens.len() > 1 {
         let covered = covered_monitors(app);
-        let is_covered = |m: &Monitor| covered.contains(&(m.position().x, m.position().y));
-        if is_covered(&screens[preferred].monitor) {
+        let is_covered = |a: &Area| covered.contains(&(a.position.x, a.position.y));
+        if is_covered(&screens[preferred].area) {
             // The primary monitor first, then in Windows' order. When every
             // monitor is covered the island stays on the preferred one.
             let free = screens
                 .iter()
                 .enumerate()
-                .filter(|(i, s)| *i != preferred && !is_covered(&s.monitor))
-                .min_by_key(|(i, s)| (!s.primary, *i))
-                .map(|(i, _)| i);
-            if let Some(i) = free {
-                return Some(screens.swap_remove(i).monitor);
+                .filter(|(i, s)| *i != preferred && !is_covered(&s.area))
+                .min_by_key(|(i, s)| (!s.primary, *i));
+            if let Some((_, screen)) = free {
+                return Some(screen.area);
             }
         }
     }
-    Some(screens.swap_remove(preferred).monitor)
+    Some(screens[preferred].area)
 }
 
-/// Window rect (physical px) that stretches the strip across `monitor`'s top.
-fn strip_rect(monitor: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    let height = (STRIP_HEIGHT * monitor.scale_factor()).round() as u32;
-    (
-        *monitor.position(),
-        PhysicalSize::new(monitor.size().width, height),
-    )
-}
-
-fn apply(win: &WebviewWindow, monitor: &Monitor) -> tauri::Result<()> {
-    let (position, size) = strip_rect(monitor);
+fn apply(win: &WebviewWindow, monitor: Area) -> tauri::Result<()> {
+    let (position, size) = monitor.strip();
     // Position first: crossing to a monitor with another scale makes Windows
     // resize the window on its own, and the size below then fixes it up.
     win.set_position(position)?;
@@ -153,9 +188,53 @@ fn apply(win: &WebviewWindow, monitor: &Monitor) -> tauri::Result<()> {
 /// Put the island on its monitor now (startup, tray "Recenter").
 pub fn place(win: &WebviewWindow) -> tauri::Result<()> {
     match target(win.app_handle(), win) {
-        Some(monitor) => apply(win, &monitor),
+        Some(monitor) => apply(win, monitor),
         None => Ok(()),
     }
+}
+
+/// Where the island's window ended up, in CSS px of its new monitor.
+#[derive(Serialize)]
+pub struct Landing {
+    /// The pointer, from the window's left edge.
+    x: f64,
+    /// The window's width, which the page may not have caught up with yet.
+    width: f64,
+}
+
+/// The island was dragged past the edge of its monitor: takes it to the one
+/// under the pointer, where it lives from now on. `None` if it's there already.
+#[tauri::command]
+pub fn follow_pointer(app: AppHandle) -> Option<Landing> {
+    let win = app.get_webview_window(ISLAND_LABEL)?;
+    let pointer = win.cursor_position().ok()?;
+    let screens = screens(&win);
+    let at = screens.iter().position(|s| s.area.contains(pointer))?;
+    let area = screens[at].area;
+    if win.outer_position().ok()? == area.position {
+        return None;
+    }
+    apply(&win, area)
+        .inspect_err(|e| log::warn!("island: could not change monitor: {e}"))
+        .ok()?;
+    if let Some(id) = choice(&screens, at, &wanted(&app)) {
+        crate::settings::set(&app, MONITOR_KEY, id.into());
+    }
+    Some(Landing {
+        x: (pointer.x - f64::from(area.position.x)) / area.scale,
+        width: f64::from(area.size.width) / area.scale,
+    })
+}
+
+/// What to save when the user drops the island on monitor `at`: nothing if the
+/// setting already leads there, "primary" rather than that monitor's own id.
+fn choice<'a>(screens: &'a [Screen], at: usize, wanted: &str) -> Option<&'a str> {
+    let screen = &screens[at];
+    (preferred(screens, wanted) != Some(at)).then_some(if screen.primary {
+        PRIMARY
+    } else {
+        &screen.id
+    })
 }
 
 /// Follows setting, monitor and (optionally) maximized-window changes.
@@ -177,7 +256,7 @@ pub fn spawn_placement(app: AppHandle) {
             let Some(monitor) = target(&app, &win) else {
                 continue;
             };
-            let rect = strip_rect(&monitor);
+            let rect = monitor.strip();
             let (Ok(position), Ok(size)) = (win.outer_position(), win.outer_size()) else {
                 continue;
             };
@@ -187,7 +266,7 @@ pub fn spawn_placement(app: AppHandle) {
             }
             if pending == Some(rect) {
                 pending = None;
-                let _ = apply(&win, &monitor);
+                let _ = apply(&win, monitor);
             } else {
                 pending = Some(rect);
             }
@@ -419,4 +498,73 @@ fn covered_monitors(app: &AppHandle) -> Vec<(i32, i32)> {
 #[cfg(not(windows))]
 fn covered_monitors(_: &AppHandle) -> Vec<(i32, i32)> {
     Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A laptop at 125% with a bigger monitor to its left (negative x) at 100%.
+    fn desk() -> Vec<Screen> {
+        let screen = |id: &str, primary, x, width, height, scale| Screen {
+            id: id.into(),
+            name: None,
+            primary,
+            area: Area {
+                position: PhysicalPosition::new(x, 0),
+                size: PhysicalSize::new(width, height),
+                scale,
+            },
+        };
+        vec![
+            screen("laptop", true, 0, 1920, 1080, 1.25),
+            screen("desk", false, -2560, 2560, 1440, 1.0),
+        ]
+    }
+
+    #[test]
+    fn the_pointer_is_on_one_monitor_at_a_time() {
+        let screens = desk();
+        let at = |x, y| {
+            let on = |s: &Screen| s.area.contains(PhysicalPosition::new(x, y));
+            assert!(screens.iter().filter(|s| on(s)).count() <= 1);
+            screens.iter().position(on)
+        };
+        assert_eq!(at(0.0, 0.0), Some(0));
+        assert_eq!(at(-1.0, 0.0), Some(1));
+        assert_eq!(at(-2560.0, 1439.0), Some(1));
+        assert_eq!(at(1919.0, 1079.0), Some(0));
+        // Off the desktop: right of the laptop, and below it.
+        assert_eq!(at(1920.0, 0.0), None);
+        assert_eq!(at(100.0, 1200.0), None);
+    }
+
+    #[test]
+    fn the_strip_covers_the_monitors_width_at_its_scale() {
+        let screens = desk();
+        assert_eq!(
+            screens[0].area.strip(),
+            (PhysicalPosition::new(0, 0), PhysicalSize::new(1920, 800))
+        );
+        assert_eq!(
+            screens[1].area.strip(),
+            (
+                PhysicalPosition::new(-2560, 0),
+                PhysicalSize::new(2560, 640)
+            )
+        );
+    }
+
+    #[test]
+    fn dropping_on_a_monitor_saves_it_only_when_it_changes() {
+        let screens = desk();
+        assert_eq!(choice(&screens, 1, PRIMARY), Some("desk"));
+        assert_eq!(choice(&screens, 0, "desk"), Some(PRIMARY));
+        assert_eq!(choice(&screens, 0, PRIMARY), None);
+        assert_eq!(choice(&screens, 0, "laptop"), None);
+        assert_eq!(choice(&screens, 1, "desk"), None);
+        // The saved monitor is unplugged, so the island is on the primary one.
+        assert_eq!(choice(&screens, 0, "gone"), None);
+        assert_eq!(choice(&screens, 1, "gone"), Some("desk"));
+    }
 }

@@ -11,6 +11,7 @@ const item = (id: number, app: string, receivedAt: number, read = true): Notific
 	body: null,
 	receivedAt,
 	read,
+	quiet: false,
 });
 
 describe("stacksOf", () => {

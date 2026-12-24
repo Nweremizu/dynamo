@@ -14,6 +14,8 @@ export interface Activity {
 	action: string | null;
 	style: "standard" | "level";
 	expand: boolean;
+	/** Kept out of the closed island by the user, until it ends. */
+	hidden: boolean;
 	source: string;
 	updatedAt: number;
 }

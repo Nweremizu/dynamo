@@ -8,6 +8,8 @@ export interface NotificationItem {
 	body: string | null;
 	receivedAt: number;
 	read: boolean;
+	/** Arrived during Do Not Disturb: only listed in the tab. */
+	quiet: boolean;
 }
 
 export type NotificationAccess = "noIdentity" | "denied" | "allowed" | "unavailable";

@@ -52,6 +52,14 @@ export interface ModuleView {
 	attention?: boolean;
 	/** Keeps the island open until this module's required action is resolved. */
 	forceExpanded?: boolean;
+	/** `active`, but the user hid all of it from the closed island (see `onHide`). */
+	muted?: boolean;
+	/**
+	 * Hides what the closed island shows for this module until it ends, for a
+	 * module that shows several things in turn. Left out, the island hides the
+	 * whole module for as long as it stays `active`.
+	 */
+	onHide?: () => void;
 }
 
 export interface IslandModule {
@@ -93,5 +101,5 @@ export interface ModuleEntry {
 	view: ModuleView;
 }
 
-/** `hidden`: a fullscreen app is in front. `swallowed`: hidden in the tray's black hole. */
-export type IslandMode = "hidden" | "swallowed" | "idle" | "compact" | "peek" | "expanded";
+/** `hidden`: slid off the top of the screen, by the user (tray, settings) or for a fullscreen app. */
+export type IslandMode = "hidden" | "idle" | "compact" | "peek" | "expanded";

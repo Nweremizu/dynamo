@@ -61,7 +61,7 @@
     },
     monitor: {
       label: "Monitor",
-      desc: "Onde a ilha fica. Automático segue o monitor principal definido no Windows.",
+      desc: "Onde a ilha fica. Automático segue o monitor principal definido no Windows. Você também pode arrastar a ilha para outro monitor.",
       auto: "Automático ({name})",
       generic: "Monitor {n}",
       primary: "principal",
@@ -121,6 +121,8 @@
     settings: "Configurações",
     pin: "Fixar aberta",
     unpin: "Desafixar",
+    hide: "Ocultar da ilha fechada até terminar",
+    unhide: "Mostrar na ilha fechada de novo",
   },
 
   // Settings' Behavior page: how the island opens and closes
@@ -143,6 +145,10 @@
       desc: "O que a recolhe de novo. Fixada (o pino na barra de abas), ela fica aberta de qualquer jeito.",
       leave: "Quando o mouse sai",
       clickOutside: "Ao clicar fora",
+    },
+    followDnd: {
+      label: "Seguir o Não incomodar",
+      desc: "Com o Não incomodar do Windows 11 ligado, a ilha não abre sozinha e as notificações vão direto para a aba delas. Pedidos de permissão e seus lembretes ainda a abrem.",
     },
   },
 
@@ -513,9 +519,9 @@
       label: "Estilo",
       desc: "Como a ilha aparece na sua tela.",
       dynamic: "Notch",
-      dynamicDesc: "Pendurada na borda de cima, como um notch, com abas nomeadas.",
+      dynamicDesc: "Pendurada na borda de cima, com abas nomeadas no topo.",
       windows: "Windows Island",
-      windowsDesc: "Uma pílula flutuante com relógio em repouso, borda colorida e posição dos módulos configurável.",
+      windowsDesc: "Flutua abaixo da borda, com relógio em repouso e contorno colorido.",
     },
     windowsOnly: "Disponível no estilo Windows Island.",
     switchToWindows: "Mudar para Windows Island",
@@ -584,6 +590,10 @@
     volume: {
       label: "Volume",
       desc: "Uma barra de nível quando o volume muda.",
+    },
+    brightness: {
+      label: "Brilho",
+      desc: "Uma barra de nível quando você muda o brilho da tela.",
     },
     battery: {
       label: "Bateria",
@@ -931,6 +941,9 @@
     volume: {
       title: "Volume",
       muted: "Mudo",
+    },
+    brightness: {
+      title: "Brilho",
     },
     battery: {
       charging: "Carregando",

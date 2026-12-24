@@ -64,7 +64,7 @@
     },
     monitor: {
       label: "显示器",
-      desc: "灵动岛所在的屏幕位置。自动模式将跟随 Windows 中设置的主显示器。",
+      desc: "灵动岛所在的屏幕位置。自动模式将跟随 Windows 中设置的主显示器。也可以直接将灵动岛拖到其他显示器。",
       // {name}: 主显示器名称
       auto: "自动 ({name})",
       // {n}: 显示器编号（针对无型号名称的显示器）
@@ -130,6 +130,8 @@
     settings: "设置",
     pin: "固定展开",
     unpin: "取消固定",
+    hide: "在收起的灵动岛中隐藏，直到结束",
+    unhide: "重新显示在收起的灵动岛中",
   },
 
   // Settings' Behavior page: how the island opens and closes
@@ -152,6 +154,10 @@
       desc: "灵动岛在何时收起。固定后（标签栏中的图钉），无论如何都保持展开。",
       leave: "指针离开时",
       clickOutside: "点击外部时",
+    },
+    followDnd: {
+      label: "跟随“请勿打扰”",
+      desc: "Windows 11 开启“请勿打扰”时，灵动岛不会自动展开，通知会直接进入其标签页。权限请求和你的提醒仍会展开灵动岛。",
     },
   },
 
@@ -544,9 +550,9 @@
       label: "样式",
       desc: "灵动岛在屏幕上的展现风格。",
       dynamic: "刘海模式 (Notch)",
-      dynamicDesc: "紧贴屏幕顶部边缘垂下，带有文字标签页。",
+      dynamicDesc: "紧贴屏幕顶部边缘垂下，标签页带名称。",
       windows: "Windows 灵动岛 (Windows Island)",
-      windowsDesc: "悬浮胶囊形态，静止时显示时钟并带彩色光边，模块切换图标位置可调整。",
+      windowsDesc: "悬浮于边缘下方，静止时显示时钟，并带彩色光边。",
     },
     windowsOnly: "仅在 Windows 灵动岛样式下可用。",
     switchToWindows: "切换到 Windows 灵动岛",
@@ -616,6 +622,10 @@
     volume: {
       label: "音量调节",
       desc: "调节音量时显示电平指示条。",
+    },
+    brightness: {
+      label: "屏幕亮度",
+      desc: "调节屏幕亮度时显示电平指示条。",
     },
     battery: {
       label: "电池状态",
@@ -999,6 +1009,9 @@
     volume: {
       title: "音量",
       muted: "已静音",
+    },
+    brightness: {
+      title: "亮度",
     },
     battery: {
       charging: "充电中",

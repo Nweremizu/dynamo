@@ -1,5 +1,6 @@
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from "react";
 import { command, isTauri, useTauriEvent } from "./bridge";
+import { showsUp, useHiding } from "./hiding";
 import { usePluginEntries, usePluginModules } from "./plugins/modules";
 import {
 	behaviorSettings,
@@ -42,7 +43,8 @@ export function useIslandController(modules: IslandModule[]) {
 	const forcedId = entries.find((e) => e.view.forceExpanded)?.module.id ?? null;
 	const attentionId = forcedId ?? entries.find((e) => e.view.attention)?.module.id ?? null;
 	const tabMemory = useTabMemory(attentionId);
-	const { peekId, peek, endPeek } = usePeek(entries);
+	const { hidden, toggleHidden } = useHiding(entries);
+	const { peekId, peek, endPeek } = usePeek(entries, hidden);
 	const hover = useIslandHover({
 		expandOnHover: openTrigger(settings) === "hover",
 		collapseOnLeave: readSetting(settings, behaviorSettings.closeOn) === "leave",
@@ -50,11 +52,11 @@ export function useIslandController(modules: IslandModule[]) {
 		onClose: tabMemory.onIslandClose,
 	});
 
-	const { primary, secondary } = useBusiest(entries);
+	const { primary, secondary } = useBusiest(entries, hidden);
 	const forceExpanded = forcedId !== null;
 	const mode = islandMode({
-		swallowed: settings[ISLAND_HIDDEN_KEY] === true,
-		hidden: fullscreen && readSetting(settings, behaviorSettings.hideInFullscreen),
+		hidden:
+			settings[ISLAND_HIDDEN_KEY] === true || (fullscreen && readSetting(settings, behaviorSettings.hideInFullscreen)),
 		expanded: hover.open,
 		forceExpanded,
 		peeking: peekId !== null,
@@ -126,6 +128,9 @@ export function useIslandController(modules: IslandModule[]) {
 		expand,
 		peek,
 		collapse,
+		/** Modules the user hid from the closed island. */
+		hidden,
+		toggleHidden,
 		hovered: hover.hovered,
 		keepOpen: hover.keepOpen,
 		pinned: hover.pinned,
@@ -166,12 +171,12 @@ function useModuleEntries(modules: IslandModule[], pluginModules: IslandModule[]
 	);
 }
 
-/** The two active modules with the highest priority. */
-function useBusiest(entries: ModuleEntry[]) {
+/** The two active modules with the highest priority, leaving out those the user hid. */
+function useBusiest(entries: ModuleEntry[], hidden: string[]) {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: keyed on a signature so a new entries array with the same views keeps the memo
 	const active = useMemo(
-		() => entries.filter((e) => e.view.active).sort((a, b) => b.view.priority - a.view.priority),
-		[entries.map((e) => `${e.module.id}:${e.view.active}:${e.view.priority}`).join()],
+		() => entries.filter((e) => showsUp(e, hidden)).sort((a, b) => b.view.priority - a.view.priority),
+		[entries.map((e) => `${e.module.id}:${showsUp(e, hidden)}:${e.view.priority}`).join()],
 	);
 	// Looked up again so the views are this render's, not the memoized ones.
 	const fresh = (e?: ModuleEntry) => (e ? entries.find((x) => x.module.id === e.module.id) : undefined);
@@ -204,14 +209,12 @@ function useFullscreen() {
 }
 
 function islandMode(s: {
-	swallowed: boolean;
 	hidden: boolean;
 	expanded: boolean;
 	forceExpanded: boolean;
 	peeking: boolean;
 	busy: boolean;
 }): IslandMode {
-	if (s.swallowed) return "swallowed";
 	if (s.hidden) return "hidden";
 	if (s.expanded || s.forceExpanded) return "expanded";
 	if (s.peeking) return "peek";

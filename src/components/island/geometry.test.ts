@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Appearance } from "../../core/appearance";
+import type { ModuleEntry } from "../../core/types";
 import { geometry, MAX_HEIGHT, swell, variantOf } from "./geometry";
 
 const look = { style: "dynamic" } as Appearance;
@@ -20,6 +21,14 @@ describe("geometry", () => {
 		const idle = geometry(v, look, "idle", undefined, undefined);
 		expect(swell(idle, true).width).toBeGreaterThan(idle.width);
 		expect(swell(idle, false)).toEqual(idle);
+	});
+
+	test("hiding keeps the shape it rests in, so the island only moves", () => {
+		const busy = { view: { compact: { width: 340 } } } as ModuleEntry;
+		for (const primary of [busy, undefined]) {
+			const rest = geometry(v, look, primary ? "compact" : "idle", undefined, primary);
+			expect(geometry(v, look, "hidden", undefined, primary)).toEqual(rest);
+		}
 	});
 
 	test("peek has no tab bar and is clamped too", () => {

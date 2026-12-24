@@ -9,6 +9,8 @@ interface BubbleProps {
 	/** The rim drawn around each bubble (Windows Island style). */
 	rim: ReactNode;
 	onOpen: (moduleId: string) => void;
+	/** Right click: hides the module from the closed island. */
+	onHide: (entry: ModuleEntry) => void;
 }
 
 /** Modules with an `ambient` glyph, as bubbles left of the resting island. */
@@ -24,9 +26,17 @@ export function AmbientBubbles({
 				{visible &&
 					entries
 						.filter((e) => e.view.ambient)
-						.map(({ module, view }) => (
-							<Bubble key={module.id} id={module.id} ambient from={40} scale={shrunk ? 0.84 : 1} layout {...bubble}>
-								{view.ambient}
+						.map((entry) => (
+							<Bubble
+								key={entry.module.id}
+								entry={entry}
+								ambient
+								from={40}
+								scale={shrunk ? 0.84 : 1}
+								layout
+								{...bubble}
+							>
+								{entry.view.ambient}
 							</Bubble>
 						))}
 			</AnimatePresence>
@@ -39,7 +49,7 @@ export function SecondaryBubble({ entry, ...bubble }: BubbleProps & { entry: Mod
 	return (
 		<AnimatePresence>
 			{entry && (
-				<Bubble key={entry.module.id} id={entry.module.id} from={-40} {...bubble}>
+				<Bubble key={entry.module.id} entry={entry} from={-40} {...bubble}>
 					{entry.view.icon}
 				</Bubble>
 			)}
@@ -55,7 +65,7 @@ const bubble = tv({
 });
 
 function Bubble({
-	id,
+	entry,
 	ambient,
 	from,
 	scale = 1,
@@ -63,9 +73,10 @@ function Bubble({
 	transition,
 	rim,
 	onOpen,
+	onHide,
 	children,
 }: BubbleProps & {
-	id: string;
+	entry: ModuleEntry;
 	/** In the row of persistent bubbles, rather than placed right of the island. */
 	ambient?: boolean;
 	/** Horizontal offset it slides in from and out to. */
@@ -86,7 +97,13 @@ function Bubble({
 			transition={transition}
 			onClick={(e) => {
 				e.stopPropagation();
-				onOpen(id);
+				onOpen(entry.module.id);
+			}}
+			onContextMenu={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				// The persistent ones aren't an activity that ends: their module's settings turn them off.
+				if (!ambient) onHide(entry);
 			}}
 		>
 			{children}

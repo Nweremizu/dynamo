@@ -74,7 +74,7 @@
     },
     monitor: {
       label: "Monitor",
-      desc: "Where the island lives. Automatic follows the primary monitor set in Windows.",
+      desc: "Where the island lives. Automatic follows the primary monitor set in Windows. You can also drag the island to another monitor.",
       // {name}: the primary monitor's name
       auto: "Automatic ({name})",
       // {n}: the monitor's number, for monitors without a model name
@@ -141,6 +141,8 @@
     settings: "Settings",
     pin: "Pin open",
     unpin: "Unpin",
+    hide: "Hide from the closed island until it ends",
+    unhide: "Show in the closed island again",
   },
 
   // Settings' Behavior page: how the island opens and closes
@@ -163,6 +165,10 @@
       desc: "What collapses it again. Pinned (the pin in the tab bar), it stays open either way.",
       leave: "When the pointer leaves",
       clickOutside: "On click outside",
+    },
+    followDnd: {
+      label: "Follow Do Not Disturb",
+      desc: "While Do Not Disturb is on in Windows 11, the island doesn't open on its own and notifications go straight to their tab. Permission requests and your reminders still open it.",
     },
   },
 
@@ -558,9 +564,9 @@
       label: "Style",
       desc: "How the island looks on your screen.",
       dynamic: "Notch",
-      dynamicDesc: "Hangs from the top edge like a notch, tabs with names.",
+      dynamicDesc: "Hangs from the top edge, with named tabs along the top.",
       windows: "Windows Island",
-      windowsDesc: "A floating pill with a clock at rest, a colored rim and configurable module switcher position.",
+      windowsDesc: "Floats below the edge, with a clock at rest and a colored rim.",
     },
     windowsOnly: "Available in the Windows Island style.",
     switchToWindows: "Switch to Windows Island",
@@ -630,6 +636,10 @@
     volume: {
       label: "Volume",
       desc: "A level bar when the volume changes.",
+    },
+    brightness: {
+      label: "Brightness",
+      desc: "A level bar when you change the screen's brightness.",
     },
     battery: {
       label: "Battery",
@@ -1018,6 +1028,9 @@
     volume: {
       title: "Volume",
       muted: "Muted",
+    },
+    brightness: {
+      title: "Brightness",
     },
     battery: {
       charging: "Charging",

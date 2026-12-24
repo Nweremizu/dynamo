@@ -65,6 +65,8 @@ pub struct Item {
     pub body: Option<String>,
     pub received_at: u64,
     pub read: bool,
+    /// Arrived during Do Not Disturb: only listed in the tab.
+    pub quiet: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Default)]
@@ -144,7 +146,11 @@ impl Provider for NotificationsProvider {
             // Put away without opening: one notification (an id) or an app's whole stack (ids).
             "dismiss" => {
                 let ids = dismissed_ids(&payload);
-                ctx.state.lock().unwrap().items.retain(|i| !ids.contains(&i.id));
+                ctx.state
+                    .lock()
+                    .unwrap()
+                    .items
+                    .retain(|i| !ids.contains(&i.id));
                 if let Some(a) = activities::handle() {
                     for id in &ids {
                         a.remove(&activity_id(*id));
@@ -175,7 +181,11 @@ impl Provider for NotificationsProvider {
 /// `dismiss`'s payload: one id, or a list of them.
 fn dismissed_ids(payload: &Value) -> Vec<u32> {
     match payload {
-        Value::Array(ids) => ids.iter().filter_map(Value::as_u64).map(|id| id as u32).collect(),
+        Value::Array(ids) => ids
+            .iter()
+            .filter_map(Value::as_u64)
+            .map(|id| id as u32)
+            .collect(),
         id => id.as_u64().map(|id| vec![id as u32]).unwrap_or_default(),
     }
 }
@@ -409,16 +419,21 @@ fn read_item(n: &UserNotification, logos: &mut HashMap<String, Option<String>>) 
         body,
         received_at: now_ms(),
         read: false,
+        quiet: false,
     })
 }
 
-fn show(ctx: &Ctx, item: Item) {
+fn show(ctx: &Ctx, mut item: Item) {
+    item.quiet = crate::dnd::active(ctx.hub.app());
     {
         let mut state = ctx.state.lock().unwrap();
         state.items.insert(0, item.clone());
         state.items.truncate(MAX_HISTORY);
     }
     ctx.publish();
+    if item.quiet {
+        return;
+    }
 
     let Some(activities) = activities::handle() else {
         return;

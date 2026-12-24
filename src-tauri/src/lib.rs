@@ -1,6 +1,7 @@
 mod autostart;
 mod dialog;
 mod display;
+mod dnd;
 mod file_drop;
 mod glass;
 mod hub;
@@ -116,6 +117,8 @@ pub fn run() {
             window::focus_island,
             window::restore_focus,
             display::list_monitors,
+            display::follow_pointer,
+            dnd::do_not_disturb,
             settings::get_settings,
             settings::set_setting,
             settings::open_settings,

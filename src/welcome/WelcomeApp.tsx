@@ -4,7 +4,6 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AppLogo } from "../components/icons";
 import { Button } from "../components/ui/button";
-import { borderColors } from "../core/appearance";
 import { command, isTauri, providerAction, useProvider, useTauriEvent } from "../core/bridge";
 import { cn } from "../core/cn";
 import { type MessageKey, useSyncLocale, useT } from "../core/i18n";
@@ -19,8 +18,8 @@ import {
 } from "../core/settings";
 import { modules } from "../modules";
 import { ClaudeIcon } from "../modules/ai-agents/claude/ClaudeIcon";
+import { STYLES, StylePicker } from "../settings/components/StylePicker";
 import { Toggle } from "../settings/components/Toggle";
-import { STYLES, StylePreview } from "../settings/pages/AppearancePage";
 
 /** Set once the tour is finished, skipped or closed; the backend opens it on startup until then. */
 const DONE: SettingDef<boolean> = { key: "onboarding.done", label: "onboarding.title", default: false };
@@ -106,7 +105,7 @@ export function WelcomeApp() {
 							transition={{ ...SNAPPY, opacity: { duration: 0.18 } }}
 						>
 							{step === "meet" && <Meet opened={opened} />}
-							{step === "look" && <Look values={values} />}
+							{step === "look" && <Look />}
 							{step === "modules" && <Modules values={values} />}
 							{step === "connect" && <Connect />}
 							{step === "keys" && <Keys tried={tried} />}
@@ -266,44 +265,13 @@ function Meet({ opened }: { opened: boolean }) {
 
 /* --- 2. Pick a look: restyles the real island as you choose -------------------------------- */
 
-function Look({ values }: { values: Record<string, unknown> }) {
-	const t = useT();
-	const style = readSetting(values, appearanceSettings.style);
-	const rim = borderColors(
-		readSetting(values, appearanceSettings.border),
-		readSetting(values, appearanceSettings.customColors),
-	);
+function Look() {
 	return (
 		<>
 			<Head eyebrow="onboarding.look.eyebrow" title="onboarding.look.title" desc="onboarding.look.desc" />
-			<fieldset aria-label={t("appearance.style.label")} className="m-0 mt-6 grid grid-cols-2 gap-3 border-0 p-0">
-				{STYLES.map((s) => {
-					const chosen = style === s.id;
-					return (
-						<button
-							type="button"
-							aria-pressed={chosen}
-							key={s.id}
-							className={cn(
-								"flex flex-col gap-1 rounded-[14px] p-2 pb-3.5 text-start transition-[background-color,box-shadow,scale] duration-150 ease-out hover:bg-white/4 active:scale-[0.985]",
-								chosen ? "shadow-[inset_0_0_0_2px_var(--brand)]" : "shadow-[inset_0_0_0_1px_var(--hairline)]",
-							)}
-							onClick={() => setSetting(appearanceSettings.style, s.id)}
-						>
-							<StylePreview style={s.id} rim={s.id === "windows" ? rim : []} />
-							<span className="mt-2.5 flex items-center gap-1.5 px-1 text-[14px] font-semibold">
-								{t(s.name)}
-								{chosen && (
-									<span className="grid size-4 place-items-center rounded-full bg-brand text-white">
-										<CheckIcon size={10} strokeWidth={3.5} />
-									</span>
-								)}
-							</span>
-							<span className="px-1 text-[12.5px] leading-snug text-text-dim">{t(s.desc)}</span>
-						</button>
-					);
-				})}
-			</fieldset>
+			<div className="mt-6">
+				<StylePicker />
+			</div>
 		</>
 	);
 }

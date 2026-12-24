@@ -5,6 +5,7 @@ import { useTauriEvent } from "../core/bridge";
 import { cn } from "../core/cn";
 import { useSyncLocale } from "../core/i18n";
 import { type IslandApi, IslandContext } from "../core/island";
+import { LEAVE, SLIDE } from "../core/motion";
 import { setIslandControls } from "../core/plugins/host";
 import { useGlass } from "../core/useGlass";
 import { useHitRects } from "../core/useHitRects";
@@ -23,6 +24,9 @@ import { Surface } from "./island/Surface";
 import { useIslandFileDrop } from "./island/useIslandFileDrop";
 import { PluginBackgrounds } from "./plugins/PluginBackgrounds";
 
+/** How far the resting island's shadow or glow reaches below it (px). */
+const SHADOW_REACH = 40;
+
 export function Island() {
 	const ctl = useIslandController(modules);
 	const { mode, primary, secondary, focused } = ctl;
@@ -37,7 +41,6 @@ export function Island() {
 	const bigSize = ctl.launcher ? launcherSize(ctl.entries.length) : focused?.view.expandedSize;
 	const big = mode === "expanded" || mode === "peek";
 	const hidden = mode === "hidden";
-	const swallowed = mode === "swallowed";
 	const resting = mode === "compact" || mode === "idle";
 	const g = swell(geometry(v, look, mode, bigSize, primary), resting && ctl.hovered);
 	const showSecondary = mode === "compact" && secondary !== undefined;
@@ -68,78 +71,69 @@ export function Island() {
 
 	const content = islandContent(ctl, look, v);
 	const rim = windows ? <Rim look={look} /> : null;
-	const bubble = { transition: v.shellSpring, rim, onOpen: ctl.expand };
+	const bubble = { transition: v.shellSpring, rim, onOpen: ctl.expand, onHide: ctl.toggleHidden };
 
 	return (
 		<IslandContext.Provider value={api}>
 			<PluginBackgrounds />
 			<div className="pointer-events-none fixed inset-0 flex items-start justify-center">
-				{/* The tray's black hole: the island spins into its own center and comes back out. */}
 				<motion.div
-					className="pointer-events-none relative flex origin-center justify-center"
-					// Spinning away can't be followed by a rectangular cutout.
-					{...(swallowed ? { "data-glass-off": true } : {})}
+					className={cn(
+						"pointer-events-auto relative touch-none will-change-[width,height,transform]",
+						drag.dragging && "cursor-grabbing **:cursor-grabbing",
+					)}
+					{...(hidden ? {} : { "data-hit": true })}
+					{...ctl.domHover}
+					style={{ ...drag.style, marginTop: v.top }}
+					onPointerDown={drag.onPointerDown}
+					onClickCapture={drag.onClickCapture}
+					onUpdate={drag.onShellUpdate}
+					onWheel={ctl.onWheel}
 					initial={false}
-					animate={swallowed ? { scale: 0, rotate: -200, opacity: 0 } : { scale: 1, rotate: 0, opacity: 1 }}
-					transition={
-						swallowed
-							? { duration: 0.46, ease: [0.55, 0, 1, 0.45] }
-							: { duration: 0.56, ease: [0.34, 1.4, 0.64, 1], opacity: { duration: 0.26 } }
-					}
+					animate={{
+						width: g.width,
+						height: g.height,
+						// Hiding only moves it: straight up past the edge of the screen, and back down.
+						y: hidden || drag.hopping ? -g.height - v.top - SHADOW_REACH : 0,
+					}}
+					transition={{ ...transition, y: drag.hopping ? LEAVE : SLIDE }}
+					onClick={() => resting && ctl.expand()}
+					onContextMenu={(e) => {
+						if (!resting) return;
+						e.preventDefault();
+						if (primary) ctl.toggleHidden(primary);
+					}}
 				>
-					<motion.div
-						className={cn(
-							"pointer-events-auto relative touch-none will-change-[width,height,transform]",
-							drag.dragging && "cursor-grabbing **:cursor-grabbing",
-						)}
-						{...(hidden || swallowed ? {} : { "data-hit": true })}
-						{...ctl.domHover}
-						style={{ ...drag.style, marginTop: v.top }}
-						onPointerDown={drag.onPointerDown}
-						onClickCapture={drag.onClickCapture}
-						onUpdate={drag.onShellUpdate}
-						onWheel={ctl.onWheel}
-						initial={false}
-						animate={{
-							width: g.width,
-							height: g.height,
-							opacity: hidden ? 0 : 1,
-							y: hidden ? -g.height - 12 - v.top : 0,
-						}}
-						transition={transition}
-						onClick={() => resting && ctl.expand()}
-					>
-						{/* Concave "ears" that blend the notch into the top edge of the screen. */}
-						{!windows && (
-							<>
-								<motion.span
-									data-glass="earLeft"
-									className="pointer-events-none absolute top-0 right-full bg-[radial-gradient(circle_at_0_100%,transparent_calc(70.7%_-_0.5px),var(--island)_calc(70.7%_+_0.5px))]"
-									initial={false}
-									animate={{ width: g.ear, height: g.ear }}
-									transition={v.shellSpring}
-								>
-									<GlassProbes />
-								</motion.span>
-								<motion.span
-									data-glass="earRight"
-									className="pointer-events-none absolute top-0 left-full bg-[radial-gradient(circle_at_100%_100%,transparent_calc(70.7%_-_0.5px),var(--island)_calc(70.7%_+_0.5px))]"
-									initial={false}
-									animate={{ width: g.ear, height: g.ear }}
-									transition={v.shellSpring}
-								>
-									<GlassProbes />
-								</motion.span>
-							</>
-						)}
+					{/* Concave "ears" that blend the notch into the top edge of the screen. */}
+					{!windows && (
+						<>
+							<motion.span
+								data-glass="earLeft"
+								className="pointer-events-none absolute top-0 right-full bg-[radial-gradient(circle_at_0_100%,transparent_calc(70.7%_-_0.5px),var(--island)_calc(70.7%_+_0.5px))]"
+								initial={false}
+								animate={{ width: g.ear, height: g.ear }}
+								transition={v.shellSpring}
+							>
+								<GlassProbes />
+							</motion.span>
+							<motion.span
+								data-glass="earRight"
+								className="pointer-events-none absolute top-0 left-full bg-[radial-gradient(circle_at_100%_100%,transparent_calc(70.7%_-_0.5px),var(--island)_calc(70.7%_+_0.5px))]"
+								initial={false}
+								animate={{ width: g.ear, height: g.ear }}
+								transition={v.shellSpring}
+							>
+								<GlassProbes />
+							</motion.span>
+						</>
+					)}
 
-						<Surface g={g} big={big} look={look} transition={transition} contentKey={content.key} rim={rim}>
-							{content.node}
-						</Surface>
+					<Surface g={g} big={big} look={look} transition={transition} contentKey={content.key} rim={rim}>
+						{content.node}
+					</Surface>
 
-						<AmbientBubbles entries={ctl.entries} visible={resting} shrunk={mode === "idle" && !windows} {...bubble} />
-						<SecondaryBubble entry={showSecondary ? secondary : undefined} {...bubble} />
-					</motion.div>
+					<AmbientBubbles entries={ctl.entries} visible={resting} shrunk={mode === "idle" && !windows} {...bubble} />
+					<SecondaryBubble entry={showSecondary ? secondary : undefined} {...bubble} />
 				</motion.div>
 			</div>
 		</IslandContext.Provider>

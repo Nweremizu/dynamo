@@ -1,7 +1,9 @@
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { Badge } from "../../../components/Glyph";
 import { providerAction } from "../../../core/bridge";
 import { cn } from "../../../core/cn";
+import { useT } from "../../../core/i18n";
 import { useIsland } from "../../../core/island";
 import { ACTIVITIES_PROVIDER, type Activity } from "../types";
 
@@ -16,6 +18,7 @@ export function useOpenActivity() {
 
 /** One activity, large: badge, caption, title, subtitle and progress. */
 export function ActivityCard({ activity: a, compact = false }: { activity: Activity; compact?: boolean }) {
+	const t = useT();
 	const open = useOpenActivity();
 	const color = a.color ?? "#ffffff";
 	const clickable = !!a.action || a.source === "ask";
@@ -58,17 +61,19 @@ export function ActivityCard({ activity: a, compact = false }: { activity: Activ
 					</div>
 				)}
 			</div>
-			{!compact && a.expiresAt == null && (
+			{a.expiresAt == null && (
 				<button
 					type="button"
-					className="size-5.5 flex-none rounded-full text-[15px] leading-none text-text-faint hover:bg-white/8 hover:text-text"
-					title="×"
+					className="grid size-7 flex-none place-items-center self-center rounded-full text-text-faint hover:bg-white/8 hover:text-text"
+					title={t(a.hidden ? "island.unhide" : "island.hide")}
+					aria-label={t(a.hidden ? "island.unhide" : "island.hide")}
+					aria-pressed={a.hidden}
 					onClick={(e) => {
 						e.stopPropagation();
-						providerAction(ACTIVITIES_PROVIDER, "remove", a.id);
+						providerAction(ACTIVITIES_PROVIDER, "toggleHidden", a.id);
 					}}
 				>
-					×
+					{a.hidden ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
 				</button>
 			)}
 		</div>

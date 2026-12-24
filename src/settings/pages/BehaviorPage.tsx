@@ -19,7 +19,7 @@ import { PAGES } from "../nav";
 /** How the island opens, closes, hides and moves. */
 export function BehaviorPage({ values }: { values: Record<string, unknown> }) {
 	const t = useT();
-	const { openOn, closeOn, hideInFullscreen } = behaviorSettings;
+	const { openOn, closeOn, followDnd, hideInFullscreen } = behaviorSettings;
 	return (
 		<>
 			<PageHeader
@@ -44,6 +44,7 @@ export function BehaviorPage({ values }: { values: Record<string, unknown> }) {
 						<option value="clickOutside">{t("behavior.closeOn.clickOutside")}</option>
 					</Select>
 				</Row>
+				<ToggleRow def={followDnd} value={readSetting(values, followDnd)} />
 			</Section>
 			<Section title={t("behavior.groups.fullscreen")}>
 				<ToggleRow def={hideInFullscreen} value={readSetting(values, hideInFullscreen)} />

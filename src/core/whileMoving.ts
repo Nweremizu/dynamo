@@ -41,7 +41,7 @@ export function whileMoving(selector: string, tick: () => boolean): () => void {
 		subtree: true,
 		childList: true,
 		attributes: true,
-		attributeFilter: ["style", "class", "data-hit", "data-glass", "data-glass-off"],
+		attributeFilter: ["style", "class", "data-hit", "data-glass"],
 	});
 	window.addEventListener("resize", wake);
 	wake();

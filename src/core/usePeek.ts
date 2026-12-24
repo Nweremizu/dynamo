@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { command } from "./bridge";
 import type { ModuleEntry } from "./types";
 
 const PEEK_DURATION = 3800;
@@ -6,8 +7,11 @@ const PEEK_DURATION = 3800;
 /**
  * Briefly shows a module when it reports new activity (its `activityKey`
  * changes), or on demand with `peek`.
+ *
+ * Only what waits on the user (`attention`) opens the island for a module they
+ * hid, or during Windows' Do Not Disturb.
  */
-export function usePeek(entries: ModuleEntry[]) {
+export function usePeek(entries: ModuleEntry[], hidden: string[]) {
 	const [peekId, setPeekId] = useState<string | null>(null);
 	const timer = useRef<number | undefined>(undefined);
 
@@ -32,7 +36,13 @@ export function usePeek(entries: ModuleEntry[]) {
 			const seen = lastKeys.current.has(module.id);
 			const prev = lastKeys.current.get(module.id);
 			lastKeys.current.set(module.id, view.activityKey);
-			if (seen && view.activityKey && view.activityKey !== prev) peek(module.id);
+			if (!seen || !view.activityKey || view.activityKey === prev) continue;
+			if (view.attention) peek(module.id);
+			else if (!hidden.includes(module.id)) {
+				command<boolean>("do_not_disturb")
+					.catch(() => false)
+					.then((quiet) => quiet || peek(module.id));
+			}
 		}
 	}, [keySignature]);
 

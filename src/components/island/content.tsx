@@ -37,6 +37,14 @@ export function islandContent(ctl: IslandController, look: Appearance, v: Varian
 				bottom={v.tabsAtBottom}
 				transition={v.shellSpring}
 				extra={ctl.launcher ? undefined : focused?.view.tabBarExtra}
+				// Modules with their own `onHide` have a button on each thing they show.
+				hidden={focused?.view.active && !focused.view.onHide ? ctl.hidden.includes(focused.module.id) : undefined}
+				onToggleHidden={() => {
+					if (!focused) return;
+					// Hiding changes which module is the busiest, the page shown until a tab is picked: stay on this one.
+					ctl.setTab(focused.module.id);
+					ctl.toggleHidden(focused);
+				}}
 				pinned={ctl.pinned}
 				onPin={ctl.setPinned}
 			/>
@@ -55,7 +63,7 @@ export function islandContent(ctl: IslandController, look: Appearance, v: Varian
 		};
 	}
 
-	if (windows && look.idleClock && (mode === "idle" || mode === "swallowed")) {
+	if (windows && look.idleClock && mode === "idle") {
 		return { key: "clock", node: <IdleClock /> };
 	}
 

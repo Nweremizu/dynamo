@@ -1,7 +1,7 @@
 import { RefreshCwIcon } from "lucide-react";
 /**
  * Live activities — alerts and ongoing activities from the local HTTP API,
- * plus the system's own (volume, battery, Bluetooth headphones) and alerts
+ * plus the system's own (volume, brightness, battery, Bluetooth headphones) and alerts
  * other modules raise (a Windows notification arriving, Claude answering).
  * Backend: `src-tauri/src/providers/activities/`.
  *
@@ -10,7 +10,7 @@ import { RefreshCwIcon } from "lucide-react";
  */
 import { Badge } from "../../components/Glyph";
 import { Empty } from "../../components/ui/text";
-import { useProvider } from "../../core/bridge";
+import { providerAction, useProvider } from "../../core/bridge";
 import { useT } from "../../core/i18n";
 import { moduleEnabled, readSetting, useSettings } from "../../core/settings";
 import type { IslandModule, ModuleView } from "../../core/types";
@@ -40,7 +40,8 @@ export const activitiesModule: IslandModule = {
 	settingsSectionCards: true,
 	useHiddenSettings() {
 		const state = useProvider<ActivitiesState>(ACTIVITIES_PROVIDER);
-		return state?.hasBattery === false ? [activitySettings.battery.key] : [];
+		// No battery: a desktop, without a built-in screen either.
+		return state?.hasBattery === false ? [activitySettings.battery.key, activitySettings.brightness.key] : [];
 	},
 	useView(): ModuleView {
 		const state = useProvider<ActivitiesState>(ACTIVITIES_PROVIDER);
@@ -52,12 +53,15 @@ export const activitiesModule: IslandModule = {
 			return readSetting(settings, SOURCE_SETTING[a.source] ?? activitySettings.api);
 		};
 		const items = (state?.items ?? []).filter(shown);
-		const alert = items.find((a) => a.expiresAt != null);
+		const alert = items.find((a) => a.expiresAt != null && !a.hidden);
 		const ongoing = items.filter((a) => a.expiresAt == null);
-		const top = alert ?? ongoing[0];
+		const visible = alert ?? ongoing.find((a) => !a.hidden);
+		const top = visible ?? ongoing[0];
 
 		return {
 			active: !!top,
+			muted: !visible,
+			onHide: () => visible && providerAction(ACTIVITIES_PROVIDER, "toggleHidden", visible.id),
 			priority: top?.priority ?? 0,
 			hidden: !top,
 			accent: top?.color ?? undefined,

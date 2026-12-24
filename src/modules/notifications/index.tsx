@@ -31,7 +31,7 @@ export const notificationsModule: IslandModule = {
 		const now = useNow(30_000, items.length > 0);
 		const unread = items.filter((i) => !i.read);
 		const latest = items[0];
-		const recent = !!latest && !latest.read && now - latest.receivedAt < UNREAD_WINDOW_MS;
+		const recent = !!latest && !latest.read && !latest.quiet && now - latest.receivedAt < UNREAD_WINDOW_MS;
 
 		return {
 			active: recent,

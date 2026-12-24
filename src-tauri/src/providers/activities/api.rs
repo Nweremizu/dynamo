@@ -211,6 +211,7 @@ fn to_activity(r: ActivityRequest, notify: bool) -> Option<Activity> {
             Style::Standard
         },
         expand: r.expand.unwrap_or(notify),
+        hidden: false,
         source: truncate(r.source, 40).unwrap_or_else(|| "api".into()),
         updated_at: 0,
     })

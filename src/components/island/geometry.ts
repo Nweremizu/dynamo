@@ -83,7 +83,8 @@ export function geometry(
 ): Geo {
 	switch (mode) {
 		case "hidden":
-		case "swallowed":
+			// It leaves in the shape it rests in, so it doesn't also resize on its way out.
+			return geometry(v, look, primary ? "compact" : "idle", undefined, primary);
 		case "idle":
 			return look.style === "windows" && !look.idleClock ? WINDOWS_BARE_IDLE : v.idle;
 		case "compact":

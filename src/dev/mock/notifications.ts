@@ -1,5 +1,6 @@
 import { activity, showActivity } from "./activities";
 import { defineMock, provider } from "./kit";
+import { doNotDisturb } from "./system";
 
 const ACCESS = ["allowed", "denied", "noIdentity", "unavailable"] as const;
 
@@ -12,6 +13,7 @@ const message = (id: number, app: string, title: string, body: string, receivedA
 	body,
 	receivedAt,
 	read,
+	quiet: false,
 });
 
 const now = Date.now();
@@ -47,7 +49,9 @@ let nextId = 100;
 /** A new toast: the backend adds it to the list and shows it as an activity. */
 export function notify(app: string, title: string, body: string) {
 	const id = nextId++;
-	state.set((s) => ({ ...s, items: [message(id, app, title, body, Date.now(), false), ...s.items] }));
+	const quiet = doNotDisturb();
+	state.set((s) => ({ ...s, items: [{ ...message(id, app, title, body, Date.now(), false), quiet }, ...s.items] }));
+	if (quiet) return;
 	showActivity(
 		activity(`notification.${id}`, {
 			title,

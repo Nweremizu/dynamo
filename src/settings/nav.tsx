@@ -57,6 +57,7 @@ export const PAGES = {
 		keywords: [
 			"behavior.openOn.label",
 			"behavior.closeOn.label",
+			"behavior.followDnd.label",
 			"settings.hideInFullscreen.label",
 			"settings.avoidMaximized.label",
 			"settings.returnToCenter.label",

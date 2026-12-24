@@ -129,6 +129,13 @@ export const behaviorSettings = {
 		description: "settings.hideInFullscreen.desc",
 		default: true,
 	} satisfies SettingDef,
+	/** Read by the backend too (`dnd.rs`). */
+	followDnd: {
+		key: "island.followDnd",
+		label: "behavior.followDnd.label",
+		description: "behavior.followDnd.desc",
+		default: true,
+	} satisfies SettingDef,
 };
 
 /** Before `island.openOn`, a boolean said whether hovering expands the island. */
@@ -230,7 +237,7 @@ export const monitorSettings = {
 /** Last drag offset from the center in CSS px (kept only when not returning). */
 export const ISLAND_OFFSET_KEY = "island.offset";
 
-/** Swallowed by the tray's black hole; written by the backend (`tray.rs`). */
+/** Hidden by the user from the tray or the settings; the tray (`tray.rs`) writes it too. */
 export const ISLAND_HIDDEN_KEY = "island.hidden";
 
 /**

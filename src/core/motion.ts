@@ -15,6 +15,10 @@ export const OPEN = spring(0.36, 0.8);
 export const SETTLE = spring(0.3);
 /** Thrown along the top edge: carries the release velocity. */
 export const GLIDE = spring(0.42, 0.82);
+/** Hiding past the top edge and back: slow enough to be seen moving, and never bounces off the edge. */
+export const SLIDE = spring(0.5);
+/** Out past the top edge before changing monitor: gets out of the way, the pointer is already there. */
+export const LEAVE = { type: "tween" as const, duration: 0.14, ease: "easeIn" as const };
 /** Small controls: presses, pills, toggles. */
 export const SNAPPY = spring(0.28, 0.9);
 

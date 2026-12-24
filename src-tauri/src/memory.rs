@@ -6,7 +6,7 @@
 //!   process. They turn off background services an overlay never uses (the
 //!   spare renderer Chromium keeps warm, translation, component updates…).
 //! * [`set_low_memory`]: WebView2's `MemoryUsageTargetLevel`. While a webview
-//!   isn't being looked at (the island swallowed by the tray's black hole,
+//!   isn't being looked at (the island hidden from the tray,
 //!   settings minimized), `Low` lets WebView2 trim its working set; it goes
 //!   back to `Normal` as soon as the window is in use again.
 
@@ -37,7 +37,7 @@ pub const BROWSER_ARGS: &str = concat!(
     " --disable-sync",
 );
 
-/// How long the black hole animation gets to play before the island's
+/// How long the hide animation gets to play before the island's
 /// webview trims its memory (trimming can make the next frames stutter).
 const HIDE_DELAY: Duration = Duration::from_secs(3);
 
@@ -46,7 +46,7 @@ const HIDE_DELAY: Duration = Duration::from_secs(3);
 static ISLAND_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Follow the tray's hidden state: trim the island's webview while it's
-/// swallowed, restore it right away when it comes back.
+/// hidden, restore it right away when it comes back.
 pub fn sync_island(app: &AppHandle) {
     let generation = ISLAND_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
     let hidden = crate::tray::is_hidden(app);

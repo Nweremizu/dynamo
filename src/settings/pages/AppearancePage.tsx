@@ -1,66 +1,27 @@
-import { CheckCircle2Icon, PencilIcon } from "lucide-react";
-import type { CSSProperties } from "react";
-import { glowStyle, RimRing } from "../../components/island/Rim";
+import { PencilIcon } from "lucide-react";
 import { Block, Desc, Row, Section } from "../../components/ui/card";
 import { Segmented } from "../../components/ui/form";
-import {
-	type Appearance,
-	BORDER_PRESETS,
-	borderColors,
-	GLASS_TINT,
-	glassLevel,
-	PALETTE,
-	rimBackground,
-	swatchBackground,
-	THICKNESSES,
-} from "../../core/appearance";
+import { BORDER_PRESETS, PALETTE, swatchBackground, THICKNESSES, useAppearance } from "../../core/appearance";
 import { cn } from "../../core/cn";
 import { useT } from "../../core/i18n";
-import {
-	appearanceSettings,
-	GLASS_LEVELS,
-	type GlassLevel,
-	ISLAND_HIDDEN_KEY,
-	type IslandStyle,
-	readSetting,
-	setSetting,
-} from "../../core/settings";
+import { appearanceSettings, GLASS_LEVELS, ISLAND_HIDDEN_KEY, readSetting, setSetting } from "../../core/settings";
 import { useGlassSupported } from "../../core/useGlass";
 import { PageHeader } from "../components/Heading";
+import { StylePicker } from "../components/StylePicker";
 import { Toggle, ToggleRow } from "../components/Toggle";
 import { PAGES } from "../nav";
 
-export const STYLES: {
-	id: IslandStyle;
-	name: "appearance.style.dynamic" | "appearance.style.windows";
-	desc: "appearance.style.dynamicDesc" | "appearance.style.windowsDesc";
-}[] = [
-	{ id: "dynamic", name: "appearance.style.dynamic", desc: "appearance.style.dynamicDesc" },
-	{ id: "windows", name: "appearance.style.windows", desc: "appearance.style.windowsDesc" },
-];
-
 /**
- * Look of the island: a live preview with the style picker under it, the
- * settings both styles share, then the Windows Island rim and layout.
+ * Look of the island: the style picker, the settings both styles share, then
+ * the Windows Island rim and layout.
  */
 export function AppearancePage({ values }: { values: Record<string, unknown> }) {
 	const t = useT();
 	const glassSupported = useGlassSupported();
-	const style = readSetting(values, appearanceSettings.style);
+	const look = useAppearance();
 	const border = readSetting(values, appearanceSettings.border);
 	const custom = readSetting(values, appearanceSettings.customColors);
-	const rim = borderColors(border, custom);
-	const windows = style === "windows";
-	const look: Appearance = {
-		style: windows ? "windows" : "dynamic",
-		tabsPosition: readSetting(values, appearanceSettings.tabsPosition),
-		rim,
-		thickness: readSetting(values, appearanceSettings.thickness),
-		animate: readSetting(values, appearanceSettings.animate),
-		glow: readSetting(values, appearanceSettings.glow),
-		glass: glassSupported ? glassLevel(readSetting(values, appearanceSettings.glass)) : "off",
-		idleClock: readSetting(values, appearanceSettings.idleClock),
-	};
+	const windows = look.style === "windows";
 
 	return (
 		<>
@@ -71,39 +32,8 @@ export function AppearancePage({ values }: { values: Record<string, unknown> }) 
 				desc={t("appearance.lead")}
 			/>
 
-			<Section title={t("appearance.style.label")} className="py-3">
-				<LivePreview look={look} />
-				<fieldset
-					aria-label={t("appearance.style.label")}
-					className="m-0 mt-3 grid min-w-0 grid-cols-2 gap-2 border-0 p-0"
-				>
-					{STYLES.map((s) => {
-						const chosen = style === s.id;
-						return (
-							<button
-								type="button"
-								aria-pressed={chosen}
-								key={s.id}
-								className={cn(
-									"flex items-start gap-3 rounded-[10px] p-3 text-start transition-[background-color,box-shadow,scale] duration-150 ease-out hover:bg-white/4 active:scale-[0.985]",
-									chosen
-										? "bg-brand/8 shadow-[inset_0_0_0_2px_var(--brand)]"
-										: "shadow-[inset_0_0_0_1px_var(--hairline)]",
-								)}
-								onClick={() => setSetting(appearanceSettings.style, s.id)}
-							>
-								<StyleGlyph style={s.id} />
-								<span className="flex min-w-0 flex-col gap-0.5">
-									<span className="flex items-center gap-1.5 text-[13.5px] font-semibold">
-										{t(s.name)}
-										{chosen && <CheckCircle2Icon aria-hidden size={14} className="text-brand-light" />}
-									</span>
-									<Desc>{t(s.desc)}</Desc>
-								</span>
-							</button>
-						);
-					})}
-				</fieldset>
+			<Section title={t("appearance.style.label")} className="bg-transparent p-0 pt-1 shadow-none">
+				<StylePicker />
 			</Section>
 
 			{/* Both styles. */}
@@ -180,7 +110,7 @@ export function AppearancePage({ values }: { values: Record<string, unknown> }) 
 							)}
 						</Block>
 						{/* ponytail: Classic is a plain hairline, so its rim has nothing to tune. */}
-						{rim.length > 0 && (
+						{look.rim.length > 0 && (
 							<>
 								<Row label={t("appearance.thickness.label")}>
 									<Segmented
@@ -225,84 +155,6 @@ export function AppearancePage({ values }: { values: Record<string, unknown> }) 
 				</Section>
 			)}
 		</>
-	);
-}
-
-/** How see-through each glass level makes the island, and how much it blurs. */
-const GLASS: Record<GlassLevel, CSSProperties> = {
-	off: { background: GLASS_TINT.off },
-	subtle: { background: GLASS_TINT.subtle, backdropFilter: "blur(8px)" },
-	moderate: { background: GLASS_TINT.moderate, backdropFilter: "blur(14px)" },
-	strong: { background: GLASS_TINT.strong, backdropFilter: "blur(20px)" },
-};
-
-/** The island as it's set up right now, over a wallpaper with color for the glass to blur. */
-function LivePreview({ look }: { look: Appearance }) {
-	const windows = look.style === "windows";
-	const background = rimBackground(look.rim);
-	const fill = GLASS[look.glass];
-	return (
-		<div
-			aria-hidden
-			className="relative h-40 overflow-hidden rounded-lg bg-[radial-gradient(120%_120%_at_80%_100%,#3b3a6b_0%,#16162a_60%,#0d0d17_100%)]"
-		>
-			{/* Color right behind the island, for the glass to show. */}
-			<span className="absolute top-0 left-[calc(50%-70px)] size-16 rounded-full bg-[#6866F9] blur-lg" />
-			<span className="absolute top-2 left-[calc(50%+6px)] size-13 rounded-full bg-[#FF5F6D] blur-lg" />
-			<span className="absolute right-6 bottom-5 h-14 w-28 rounded-md bg-white/6 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" />
-			<span className="absolute bottom-5 left-6 h-20 w-36 rounded-md bg-white/5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" />
-			{windows ? (
-				<div
-					className={cn(
-						"absolute top-3.5 left-1/2 grid h-8 -translate-x-1/2 place-items-center rounded-2xl transition-[width,box-shadow] duration-300 ease-out",
-						look.idleClock ? "w-32" : "w-24",
-					)}
-					style={{ ...fill, ...glowStyle(look) }}
-				>
-					<RimRing background={background} width={background ? look.thickness : 1} animate={look.animate} />
-					{look.idleClock && <span className="text-[12.5px] font-[650] text-white tabular-nums">9:41</span>}
-				</div>
-			) : (
-				<div
-					className="absolute top-0 left-1/2 h-8 w-40 -translate-x-1/2 rounded-b-2xl before:absolute before:top-0 before:right-full before:size-3 before:bg-[radial-gradient(circle_at_0_100%,transparent_70%,var(--fill)_71%)] after:absolute after:top-0 after:left-full after:size-3 after:bg-[radial-gradient(circle_at_100%_100%,transparent_70%,var(--fill)_71%)]"
-					style={{ ...fill, "--fill": fill.background } as CSSProperties}
-				/>
-			)}
-		</div>
-	);
-}
-
-/** Each style's silhouette, small enough to sit beside its name. */
-function StyleGlyph({ style }: { style: IslandStyle }) {
-	return (
-		<span className="relative mt-0.5 h-6 w-10 flex-none overflow-hidden rounded-md bg-white/8 shadow-[inset_0_0_0_1px_var(--hairline)]">
-			<span
-				className={cn(
-					"absolute left-1/2 h-2 -translate-x-1/2 bg-text",
-					style === "dynamic" ? "top-0 w-5 rounded-b-[4px]" : "top-1 w-6 rounded-full",
-				)}
-			/>
-		</span>
-	);
-}
-
-/** A miniature of each look (the welcome tour's style cards). */
-export function StylePreview({ style, rim }: { style: IslandStyle; rim: string[] }) {
-	const background = rimBackground(rim);
-	return (
-		<div className="relative h-18.5 overflow-hidden rounded-lg bg-[radial-gradient(120%_120%_at_80%_100%,#3b3a6b_0%,#16162a_60%,#0d0d17_100%)]">
-			<div
-				className={cn(
-					"absolute left-1/2 grid h-5.5 -translate-x-1/2 place-items-center bg-black",
-					style === "dynamic"
-						? "top-0 w-23 rounded-b-xl before:absolute before:top-0 before:right-full before:size-2 before:bg-[radial-gradient(circle_at_0_100%,transparent_70%,#000_71%)] after:absolute after:top-0 after:left-full after:size-2 after:bg-[radial-gradient(circle_at_100%_100%,transparent_70%,#000_71%)]"
-						: "top-2 w-20 rounded-[11px]",
-				)}
-			>
-				{style === "windows" && <RimRing background={background} width={1.5} />}
-				{style === "windows" && <span className="text-[9.5px] font-[650] text-white">9:41</span>}
-			</div>
-		</div>
 	);
 }
 

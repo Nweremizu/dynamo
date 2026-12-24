@@ -1,4 +1,5 @@
 import { emitLocal } from "../../core/bridge";
+import { behaviorSettings, getSettings, readSetting } from "../../core/settings";
 import { changed, defineMock, provider } from "./kit";
 
 const shortcuts = provider("shortcuts", {
@@ -7,6 +8,10 @@ const shortcuts = provider("shortcuts", {
 });
 
 let fullscreen = false;
+let dnd = false;
+
+/** Mirrors `active` in `src-tauri/src/dnd.rs`. */
+export const doNotDisturb = () => dnd && readSetting(getSettings(), behaviorSettings.followDnd);
 
 /** Window and backend events that aren't any provider's state. */
 export const system = defineMock({
@@ -23,9 +28,19 @@ export const system = defineMock({
 				changed();
 			},
 		},
+		{
+			kind: "toggle",
+			label: "Do Not Disturb",
+			value: () => dnd,
+			set: (on) => {
+				dnd = on;
+				changed();
+			},
+		},
 		{ kind: "button", label: "Ask shortcut", run: () => emitLocal("island://ask", null) },
 		{ kind: "button", label: "Find shortcut", run: () => emitLocal("island://find", null) },
 		{ kind: "button", label: "PiP returned", run: () => emitLocal("pip://return", null) },
 		{ kind: "button", label: "Recenter", run: () => emitLocal("island://recenter", null) },
 	],
+	commands: { do_not_disturb: doNotDisturb },
 });

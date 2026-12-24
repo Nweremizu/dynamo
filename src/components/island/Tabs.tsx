@@ -1,4 +1,4 @@
-import { LayoutGridIcon, PinIcon, SettingsIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, LayoutGridIcon, PinIcon, SettingsIcon } from "lucide-react";
 import { motion, type Transition } from "motion/react";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tv } from "tailwind-variants";
@@ -72,6 +72,8 @@ export function Tabs({
 	bottom,
 	transition,
 	extra,
+	hidden,
+	onToggleHidden,
 	pinned,
 	onPin,
 }: {
@@ -84,6 +86,9 @@ export function Tabs({
 	transition: Transition;
 	/** The open module's `tabBarExtra`, shown next to the gear. */
 	extra?: ReactNode;
+	/** The open module is kept out of the closed island; `undefined` when it has nothing going on to hide. */
+	hidden?: boolean;
+	onToggleHidden: () => void;
 	/** Kept open whatever the pointer does; the pin button sits at the far right. */
 	pinned: boolean;
 	onPin: (pinned: boolean) => void;
@@ -186,6 +191,21 @@ export function Tabs({
 				<div className={s.extra()} data-no-drag>
 					{extra}
 				</div>
+			)}
+			{hidden !== undefined && (
+				<motion.button
+					className={s.gear()}
+					title={t(hidden ? "island.unhide" : "island.hide")}
+					aria-pressed={hidden}
+					whileTap={{ scale: 0.9 }}
+					transition={SNAPPY}
+					onClick={(e) => {
+						e.stopPropagation();
+						onToggleHidden();
+					}}
+				>
+					{hidden ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+				</motion.button>
 			)}
 			<motion.button
 				className={s.gear()}

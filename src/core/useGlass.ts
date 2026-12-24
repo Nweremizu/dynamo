@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { GLASS_TINT } from "./appearance";
-import { command, isTauri } from "./bridge";
+import { command, isTauri, onEvent } from "./bridge";
 import type { GlassLevel } from "./settings";
 import { whileMoving } from "./whileMoving";
 
@@ -67,8 +67,7 @@ export function useGlassSupported() {
 /**
  * Frosted glass behind the island. The blur itself is a native window the
  * backend keeps cut to the island's outline: every element marked with
- * `data-glass` is part of it (inside a `data-glass-off` subtree it isn't, e.g.
- * while the island spins away). Measured every frame so the blur follows the
+ * `data-glass` is part of it. Measured every frame so the blur follows the
  * springs while anything moves (see `whileMoving`); only changes are sent.
  */
 export function useGlass(level: GlassLevel) {
@@ -77,7 +76,11 @@ export function useGlass(level: GlassLevel) {
 
 	// How much blur the backend adds on top of the system's.
 	useEffect(() => {
-		if (isTauri && enabled) command("set_glass_level", { level });
+		if (!isTauri || !enabled) return;
+		const send = () => command("set_glass_level", { level });
+		send();
+		// The blur's radius is in physical pixels.
+		return onEvent("tauri://scale-change", send);
 	}, [enabled, level]);
 
 	useEffect(() => {
@@ -90,27 +93,30 @@ export function useGlass(level: GlassLevel) {
 	}, [enabled, level]);
 
 	useEffect(() => {
-		if (!isTauri) return;
-
+		if (!isTauri || !enabled) return;
 		let last = "";
-		const stop = enabled
-			? whileMoving("[data-glass]", () => {
-					const shapes: GlassShape[] = [];
-					for (const el of document.querySelectorAll<HTMLElement>("[data-glass]")) {
-						if (el.closest("[data-glass-off]")) continue;
-						const shape = measure(el);
-						if (shape) shapes.push(shape);
-					}
-					const key = JSON.stringify(shapes);
-					if (key === last) return false;
-					last = key;
-					command("set_glass_shapes", { shapes });
-					return true;
-				})
-			: undefined;
+		const send = () => {
+			const shapes: GlassShape[] = [];
+			for (const el of document.querySelectorAll<HTMLElement>("[data-glass]")) {
+				const shape = measure(el);
+				if (shape) shapes.push(shape);
+			}
+			const key = JSON.stringify(shapes);
+			if (key === last) return false;
+			last = key;
+			command("set_glass_shapes", { shapes });
+			return true;
+		};
+		const stop = whileMoving("[data-glass]", send);
+		// On another monitor the outline may be the same, but the blur has to go there too.
+		const unlisten = onEvent("tauri://move", () => {
+			last = "";
+			send();
+		});
 		return () => {
-			stop?.();
-			if (enabled) command("set_glass_shapes", { shapes: [] });
+			stop();
+			unlisten();
+			command("set_glass_shapes", { shapes: [] });
 		};
 	}, [enabled]);
 }

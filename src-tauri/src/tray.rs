@@ -9,7 +9,7 @@ use crate::i18n;
 use crate::window::{ISLAND_LABEL, RECENTER_EVENT};
 
 const TRAY_ID: &str = "main";
-/// Swallowed by the black hole (tray click): the island stays hidden, even across restarts.
+/// Hidden by the user (tray click): the island stays hidden, even across restarts.
 pub const HIDDEN_KEY: &str = "island.hidden";
 
 /// Menu items kept around so their labels can follow the UI language.
@@ -69,7 +69,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Dynamo")
         .menu(&menu)
-        // Left click: the black hole swallows the island / gives it back. Right click: menu.
+        // Left click: hide the island / bring it back. Right click: menu.
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -116,7 +116,7 @@ pub fn is_hidden(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-/// The frontend plays the black hole animation when the setting changes.
+/// The frontend slides the island away or back when the setting changes.
 pub fn toggle_hidden(app: &AppHandle) {
     crate::settings::set(app, HIDDEN_KEY, serde_json::Value::Bool(!is_hidden(app)));
 }

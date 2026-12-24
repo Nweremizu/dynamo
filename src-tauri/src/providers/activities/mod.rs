@@ -1,6 +1,6 @@
 //! Live activities: short-lived alerts and ongoing activities, pushed by any
 //! local app through the HTTP API (`api.rs`) or by the system watchers
-//! (volume, battery, Bluetooth headphones) and other providers (Windows
+//! (volume, brightness, battery, Bluetooth headphones) and other providers (Windows
 //! notifications, Ask Claude).
 //!
 //! An activity with an expiry is an *alert*: it takes over the island until it
@@ -10,6 +10,7 @@
 mod api;
 mod battery;
 mod bluetooth;
+mod brightness;
 mod volume;
 
 use std::collections::HashMap;
@@ -36,7 +37,7 @@ pub enum Style {
     /// Icon + title (+ subtitle and progress when expanded).
     #[default]
     Standard,
-    /// Icon + level bar in the compact island (volume…).
+    /// Icon + level bar in the compact island (volume, brightness).
     Level,
 }
 
@@ -58,14 +59,16 @@ pub struct Activity {
     pub progress: Option<f64>,
     /// Unix ms. `None` keeps the activity until it is removed.
     pub expires_at: Option<u64>,
-    /// Higher wins. The system volume uses 100; API activities are clamped to 0..99.
+    /// Higher wins. The system's levels (volume, brightness) use 100; API activities are clamped to 0..99.
     pub priority: i32,
     /// Opened when the activity is clicked (http(s) link, or an app for notifications).
     pub action: Option<String>,
     pub style: Style,
     /// Briefly expands the island when it first arrives.
     pub expand: bool,
-    /// "api", "volume", "battery", "bluetooth", "notification", "ask"…
+    /// Kept out of the closed island by the user, until the activity ends.
+    pub hidden: bool,
+    /// "api", "volume", "brightness", "battery", "bluetooth", "notification", "ask"…
     pub source: String,
     pub updated_at: u64,
 }
@@ -122,11 +125,15 @@ impl Activities {
     /// Adds or replaces an activity (same id = update).
     pub fn upsert(&self, mut activity: Activity) {
         activity.updated_at = now_ms();
-        self.0
-            .items
-            .lock()
-            .unwrap()
-            .insert(activity.id.clone(), activity);
+        replace(&mut self.0.items.lock().unwrap(), activity);
+        self.publish();
+    }
+
+    /// Takes an activity out of the closed island until it ends, or puts it back.
+    fn toggle_hidden(&self, id: &str) {
+        if let Some(a) = self.0.items.lock().unwrap().get_mut(id) {
+            a.hidden = !a.hidden;
+        }
         self.publish();
     }
 
@@ -179,6 +186,13 @@ impl Activities {
     }
 }
 
+/// Puts `activity` in the list. An update to a hidden one stays hidden, unless
+/// it asks to open the island: that's news ("build failed"), not progress.
+fn replace(items: &mut HashMap<String, Activity>, mut activity: Activity) {
+    activity.hidden = !activity.expand && items.get(&activity.id).is_some_and(|a| a.hidden);
+    items.insert(activity.id.clone(), activity);
+}
+
 fn sorted(items: &HashMap<String, Activity>) -> Vec<Activity> {
     let mut list: Vec<Activity> = items.values().cloned().collect();
     list.sort_by(|a, b| {
@@ -222,6 +236,8 @@ impl Provider for ActivitiesProvider {
         std::thread::spawn(move || volume::watch(watcher));
         let watcher = activities.clone();
         std::thread::spawn(move || battery::watch(watcher));
+        let watcher = activities.clone();
+        std::thread::spawn(move || brightness::watch(watcher));
         std::thread::spawn(move || bluetooth::watch(activities));
     }
 
@@ -232,6 +248,7 @@ impl Provider for ActivitiesProvider {
             "remove" => {
                 activities.remove(id);
             }
+            "toggleHidden" => activities.toggle_hidden(id),
             // Click on an activity: open its link or app.
             "open" => {
                 if let Some(target) = activities.get(id).and_then(|a| a.action) {
@@ -241,5 +258,37 @@ impl Provider for ActivitiesProvider {
             _ => return Err(format!("{ID}: unknown action '{action}'")),
         }
         Ok(Value::Null)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Activity, replace};
+    use std::collections::HashMap;
+
+    fn activity(expand: bool) -> Activity {
+        Activity {
+            id: "build".into(),
+            expand,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn hidden_until_it_ends() {
+        let mut items = HashMap::new();
+        replace(&mut items, activity(false));
+        assert!(!items["build"].hidden);
+
+        items.get_mut("build").unwrap().hidden = true;
+        replace(&mut items, activity(false));
+        assert!(items["build"].hidden, "progress keeps it hidden");
+        replace(&mut items, activity(true));
+        assert!(!items["build"].hidden, "news shows it again");
+
+        items.get_mut("build").unwrap().hidden = true;
+        items.remove("build");
+        replace(&mut items, activity(false));
+        assert!(!items["build"].hidden, "a new one starts visible");
     }
 }
