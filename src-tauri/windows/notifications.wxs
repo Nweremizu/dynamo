@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <Feature Id="DynamoNotificationRepair" Display="hidden" Level="1" />
+    <!-- Repair the current user's sparse package before Windows tries to launch Dynamo. -->
+    <CustomAction Id="RepairDynamoNotifications"
+                  Directory="INSTALLDIR"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="ignore"
+                  ExeCommand='&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;$p = Get-AppxPackage -Name Dynamo | Where-Object Publisher -eq &apos;CN=Dynamo&apos;; if ($p -and $p.InstallLocation -eq (Join-Path $env:APPDATA &apos;app.dynamo.desktop\package&apos;)) { try { Add-AppxPackage -Register (Join-Path $p.InstallLocation &apos;AppxManifest.xml&apos;) -ExternalLocation (Get-Location).Path -ErrorAction Stop } catch { $p | Remove-AppxPackage -ErrorAction Stop; Add-AppxPackage -Register (Join-Path $p.InstallLocation &apos;AppxManifest.xml&apos;) -ExternalLocation (Get-Location).Path -ErrorAction Stop } }&quot;' />
+    <InstallExecuteSequence>
+      <Custom Action="RepairDynamoNotifications" Before="LaunchApplication">NOT (REMOVE~="ALL")</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

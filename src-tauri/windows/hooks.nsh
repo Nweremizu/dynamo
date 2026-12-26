@@ -16,6 +16,19 @@
   !insertmacro DI_REMOVE_BROKEN_PACKAGE
 !macroend
 
+; Keep this repair in sync with notifications.wxs.
+!macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  Push $OUTDIR
+  SetOutPath "$INSTDIR"
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$$p = Get-AppxPackage -Name Dynamo | Where-Object Publisher -eq 'CN=Dynamo'; if ($$p -and $$p.InstallLocation -eq (Join-Path $$env:APPDATA 'app.dynamo.desktop\package')) { try { Add-AppxPackage -Register (Join-Path $$p.InstallLocation 'AppxManifest.xml') -ExternalLocation (Get-Location).Path -ErrorAction Stop } catch { $$p | Remove-AppxPackage -ErrorAction Stop; Add-AppxPackage -Register (Join-Path $$p.InstallLocation 'AppxManifest.xml') -ExternalLocation (Get-Location).Path -ErrorAction Stop } }"`
+  Pop $0
+  Pop $OUTDIR
+  SetOutPath "$OUTDIR"
+  DetailPrint "Dynamo notification package repair: $0"
+  Pop $0
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   !insertmacro DI_REMOVE_BROKEN_PACKAGE
 !macroend
